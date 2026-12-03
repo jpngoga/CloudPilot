@@ -1,0 +1,356 @@
+/* =================================
+   CLOUDPILOT DEPLOYMENTS PAGE
+================================= */
+
+.deployment-history {
+  width: 100%;
+  margin-top: 30px;
+  padding: 25px;
+  background: #ffffff;
+  border: 1px solid #e8edf3;
+  border-radius: 14px;
+  box-shadow: 0 3px 15px rgba(11, 16, 32, 0.035);
+}
+
+.deployment-history-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 25px;
+}
+
+.deployment-history-heading h2 {
+  margin: 0 0 7px;
+  color: #0b1020;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.deployment-history-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.deployment-count {
+  padding: 8px 12px;
+  color: #01346b;
+  background: #edf5fc;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* TABLE CONTAINER */
+
+.deployment-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #edf0f4;
+  border-radius: 10px;
+}
+
+.deployment-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.deployment-table thead {
+  background: #f7f9fc;
+}
+
+.deployment-table th {
+  padding: 16px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+.deployment-table td {
+  padding: 17px 16px;
+  color: #64748b;
+  font-size: 11px;
+  border-top: 1px solid #edf0f4;
+  white-space: nowrap;
+}
+
+.deployment-table tbody tr {
+  transition: background 0.2s ease;
+}
+
+.deployment-table tbody tr:hover {
+  background: #f8fbff;
+}
+
+.deployment-table .deployment-application {
+  color: #0b1020;
+  font-weight: 700;
+}
+
+/* DEPLOYMENT STATUS */
+
+.deployment-table .deployment-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 11px;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.deployment-status.success {
+  color: #16845b;
+  background: #eaf8f1;
+}
+
+.deployment-status.failed {
+  color: #dc4040;
+  background: #fff0f0;
+}
+
+.deployment-status.in-progress {
+  color: #a66a08;
+  background: #fff6e5;
+}
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 768px) {
+  .deployment-history {
+    padding: 18px;
+  }
+
+  .deployment-history-heading {
+    align-items: flex-start;
+  }
+
+  .deployment-history-heading h2 {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 480px) {
+  .deployment-history {
+    padding: 14px;
+    margin-top: 22px;
+  }
+
+  .deployment-history-heading {
+    flex-direction: column;
+  }
+
+  .deployment-count {
+    align-self: flex-start;
+  }
+}
+
+.deployment-table-wrapper {
+  min-height: 300px;
+}
+
+/* DEPLOYMENT PAGINATION */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 20px 0;
+}
+
+.pagination button {
+  padding: 9px 16px;
+  border: 1px solid #dbe3ee;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #01346b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.pagination button:hover:not(:disabled) {
+  background: #01346b;
+  color: #ffffff;
+}
+
+.pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pagination span {
+  color: #64748b;
+  font-size: 13px;
+}
+
+/* DEPLOYMENT DETAILS PANEL */
+
+.deployment-details {
+  margin-top: 24px;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 4px 15px rgba(15, 23, 42, 0.04);
+}
+
+.deployment-details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.deployment-details-header h2 {
+  color: #01346b;
+  font-size: 18px;
+}
+
+.deployment-details-header button {
+  padding: 8px 14px;
+  border: 1px solid #dbe3ee;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #01346b;
+  cursor: pointer;
+}
+
+.deployment-details-content {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.deployment-details-content p {
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.deployment-details-content strong {
+  color: #01346b;
+}
+
+/* VIEW DEPLOYMENT BUTTON */
+
+.deployment-view-button {
+  padding: 8px 16px;
+  border: 1px solid #dbe3ee;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #01346b;
+  font-family: "Montserrat", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.deployment-view-button:hover {
+  background: #01346b;
+  color: #ffffff;
+  border-color: #01346b;
+}
+
+.deployment-details-header button {
+  padding: 9px 16px;
+  border: 1px solid #01346b;
+  border-radius: 7px;
+  background: #01346b;
+  color: #ffffff;
+  font-family: "Montserrat", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.deployment-details-header button:hover {
+  background: #0b1020;
+  border-color: #0b1020;
+}
+
+/* REDEPLOY BUTTON */
+
+.redeploy-button {
+  padding: 10px 18px;
+  border: none;
+  border-radius: 8px;
+  background: #01346b;
+  color: #ffffff;
+  font-family: "Montserrat", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.redeploy-button:hover {
+  background: #0b1020;
+  transform: translateY(-1px);
+}
+
+/* DEPLOYMENT PROGRESS */
+
+.deployment-progress {
+  margin: 24px 0;
+  padding: 18px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.deployment-progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  color: #0b1020;
+  font-size: 13px;
+}
+
+.deployment-progress-track {
+  width: 100%;
+  height: 9px;
+  background: #dbe3ee;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.deployment-progress-fill {
+  height: 100%;
+  border-radius: 20px;
+  transition: width 0.5s ease;
+}
+
+.deployment-progress-fill.running {
+  width: 65%;
+  background: #83add7;
+  animation: deployment-pulse 1.5s ease-in-out infinite alternate;
+}
+
+.deployment-progress-fill.completed {
+  width: 100%;
+  background: #16a34a;
+}
+
+@keyframes deployment-pulse {
+  from {
+    opacity: 0.6;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
