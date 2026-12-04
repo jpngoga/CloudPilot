@@ -189,3 +189,104 @@
     min-width: 700px;
   }
 }
+.restart-action {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.restart-action:hover {
+  background: #bfdbfe;
+}
+
+/* Confirmation Modal */
+
+.container-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 12, 25, 0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  padding: 20px;
+}
+
+.container-confirm-modal {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  padding: 30px;
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+.container-confirm-modal h2 {
+  color: #0b1020;
+  font-size: 21px;
+  margin: 0 0 12px;
+}
+
+.container-confirm-modal p {
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 26px;
+}
+
+.container-confirm-modal strong {
+  color: #01346b;
+}
+
+.container-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.container-modal-actions button {
+  padding: 10px 16px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.modal-cancel-button {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+.modal-cancel-button:hover {
+  background: #e2e8f0;
+}
+
+.modal-confirm-button {
+  background: #01346b;
+  color: #ffffff;
+  border: 1px solid #01346b;
+}
+
+.modal-confirm-button:hover {
+  background: #0b1020;
+}
+
+.container-modal-actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .container-confirm-modal {
+    padding: 22px;
+  }
+
+  .container-modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .container-modal-actions button {
+    width: 100%;
+  }
+}

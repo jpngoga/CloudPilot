@@ -1,67 +1,96 @@
 import { useState, useEffect } from "react";
 import "./Containers.css";
 
-const initialContainers = [
-  {
-    id: 1,
-    name: "cloudpilot-api",
-    image: "node:22-alpine",
-    environment: "Production",
-    status: "Running",
-  },
-  {
-    id: 2,
-    name: "frontend-dashboard",
-    image: "nginx:alpine",
-    environment: "Production",
-    status: "Running",
-  },
-  {
-    id: 3,
-    name: "authentication-service",
-    image: "python:3.12",
-    environment: "Staging",
-    status: "Running",
-  },
-  {
-    id: 4,
-    name: "monitoring-worker",
-    image: "python:3.12",
-    environment: "Development",
-    status: "Stopped",
-  },
-  {
-    id: 5,
-    name: "redis-cache",
-    image: "redis:7",
-    environment: "Production",
-    status: "Stopped",
-  },
-  {
-    id: 6,
-    name: "database-service",
-    image: "postgres:16",
-    environment: "Staging",
-    status: "Unhealthy",
-  },
-];
-
 function Containers() {
-  const [containers, setContainers] = useState(() => {
-    const savedContainers = localStorage.getItem("cloudpilot-containers");
+  const [containers, setContainers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [pendingAction, setPendingAction] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
 
-    if (savedContainers) {
-      return JSON.parse(savedContainers);
+  const fetchContainers = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await fetch("http://localhost:8000/containers");
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch containers");
+      }
+
+      const data = await response.json();
+
+      const formattedContainers = data.map((container) => ({
+        ...container,
+        status:
+          container.status === "running"
+            ? "Running"
+            : container.status === "paused"
+              ? "Paused"
+              : container.status === "restarting"
+                ? "Restarting"
+                : "Stopped",
+      }));
+
+      setContainers(formattedContainers);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setLoading(false);
     }
+  };
 
-    return initialContainers;
-  });
   useEffect(() => {
-    localStorage.setItem("cloudpilot-containers", JSON.stringify(containers));
-  }, [containers]);
+    fetchContainers();
+  }, []);
+  const handleContainerAction = (containerId, action) => {
+    const container = containers.find((item) => item.id === containerId);
 
+    setPendingAction({
+      containerId,
+      action,
+      containerName: container?.name || "this container",
+    });
+  };
+
+  const confirmContainerAction = async () => {
+    if (!pendingAction) return;
+
+    const { containerId, action } = pendingAction;
+
+    try {
+      setActionLoading(true);
+      setError("");
+
+      const response = await fetch(
+        `http://localhost:8000/containers/${containerId}/${action}`,
+        {
+          method: "POST",
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || `Failed to ${action} container`);
+      }
+
+      setPendingAction(null);
+      await fetchContainers();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
   const [searchTerm, setSearchTerm] = useState("");
-  const [environmentFilter, setEnvironmentFilter] = useState("All");
+  const filteredContainers = containers.filter((container) => {
+    return (
+      container.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      container.image.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  });
 
   const totalContainers = containers.length;
 
@@ -72,37 +101,6 @@ function Containers() {
   const stoppedContainers = containers.filter(
     (container) => container.status === "Stopped",
   );
-
-  const unhealthyContainers = containers.filter(
-    (container) => container.status === "Unhealthy",
-  );
-
-  const filteredContainers = containers.filter((container) => {
-    const matchesSearch =
-      container.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      container.image.toLowerCase().includes(searchTerm.toLowerCase());
-
-    const matchesEnvironment =
-      environmentFilter === "All" ||
-      container.environment === environmentFilter;
-
-    return matchesSearch && matchesEnvironment;
-  });
-
-  const handleContainerAction = (id) => {
-    setContainers((previousContainers) =>
-      previousContainers.map((container) => {
-        if (container.id !== id) {
-          return container;
-        }
-
-        return {
-          ...container,
-          status: container.status === "Running" ? "Stopped" : "Running",
-        };
-      }),
-    );
-  };
 
   return (
     <div className="dashboard-page">
@@ -115,12 +113,6 @@ function Containers() {
 
       <section className="metrics-grid">
         <div className="metric-card">
-          <p>Total Containers</p>
-          <h2>{totalContainers}</h2>
-          <span>Across all environments</span>
-        </div>
-
-        <div className="metric-card">
           <p>Running</p>
           <h2>{runningContainers.length}</h2>
           <span>Currently active</span>
@@ -131,18 +123,15 @@ function Containers() {
           <h2>{stoppedContainers.length}</h2>
           <span>Not currently running</span>
         </div>
-
-        <div className="metric-card">
-          <p>Unhealthy</p>
-          <h2>{unhealthyContainers.length}</h2>
-          <span>Needs attention</span>
-        </div>
       </section>
 
       {/* CONTAINER INVENTORY */}
 
       <section className="container-inventory">
         <div className="container-section-heading">
+          {loading && <p>Loading Docker containers...</p>}
+
+          {error && <p className="container-error">{error}</p>}
           <div>
             <h2>Container Inventory</h2>
             <p>View and manage your containers.</p>
@@ -150,25 +139,6 @@ function Containers() {
         </div>
 
         {/* SEARCH AND FILTER */}
-
-        <div className="container-filters">
-          <input
-            type="text"
-            placeholder="Search containers or images..."
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-          />
-
-          <select
-            value={environmentFilter}
-            onChange={(event) => setEnvironmentFilter(event.target.value)}
-          >
-            <option value="All">All Environments</option>
-            <option value="Production">Production</option>
-            <option value="Staging">Staging</option>
-            <option value="Development">Development</option>
-          </select>
-        </div>
 
         {/* CONTAINER TABLE */}
 
@@ -178,7 +148,7 @@ function Containers() {
               <tr>
                 <th>Container</th>
                 <th>Docker Image</th>
-                <th>Environment</th>
+
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -194,8 +164,6 @@ function Containers() {
 
                     <td>{container.image}</td>
 
-                    <td>{container.environment}</td>
-
                     <td>
                       <span
                         className={`container-status ${container.status.toLowerCase()}`}
@@ -206,26 +174,42 @@ function Containers() {
                     </td>
 
                     <td>
-                      <button
-                        className={`container-action-button ${
-                          container.status === "Running"
-                            ? "stop-action"
-                            : "start-action"
-                        }`}
-                        onClick={() => handleContainerAction(container.id)}
-                      >
-                        {container.status === "Running"
-                          ? "Stop"
-                          : container.status === "Unhealthy"
-                            ? "Restart"
-                            : "Start"}
-                      </button>
+                      {container.status === "Running" ? (
+                        <>
+                          <button
+                            className="container-action-button stop-action"
+                            onClick={() =>
+                              handleContainerAction(container.id, "stop")
+                            }
+                          >
+                            Stop
+                          </button>
+
+                          <button
+                            className="container-action-button restart-action"
+                            onClick={() =>
+                              handleContainerAction(container.id, "restart")
+                            }
+                          >
+                            Restart
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          className="container-action-button start-action"
+                          onClick={() =>
+                            handleContainerAction(container.id, "start")
+                          }
+                        >
+                          Start
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan="5" className="container-empty">
+                  <td colSpan="4" className="container-empty">
                     No containers found.
                   </td>
                 </tr>
@@ -234,6 +218,51 @@ function Containers() {
           </table>
         </div>
       </section>
+      {pendingAction && (
+        <div className="container-modal-overlay">
+          <div
+            className="container-confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="container-modal-title"
+          >
+            <h2 id="container-modal-title">
+              {pendingAction.action === "stop"
+                ? "Stop container?"
+                : pendingAction.action === "restart"
+                  ? "Restart container?"
+                  : "Start container?"}
+            </h2>
+
+            <p>
+              Are you sure you want to {pendingAction.action}{" "}
+              <strong>{pendingAction.containerName}</strong>?
+            </p>
+
+            <div className="container-modal-actions">
+              <button
+                type="button"
+                className="modal-cancel-button"
+                disabled={actionLoading}
+                onClick={() => setPendingAction(null)}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                className="modal-confirm-button"
+                disabled={actionLoading}
+                onClick={confirmContainerAction}
+              >
+                {actionLoading
+                  ? "Processing..."
+                  : `Confirm ${pendingAction.action}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
