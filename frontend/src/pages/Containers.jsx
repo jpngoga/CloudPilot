@@ -7,6 +7,8 @@ function Containers() {
   const [error, setError] = useState("");
   const [pendingAction, setPendingAction] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [containerStats, setContainerStats] = useState({});
+  const [statsLoading, setStatsLoading] = useState(false);
 
   const fetchContainers = async () => {
     try {
@@ -40,10 +42,48 @@ function Containers() {
       setLoading(false);
     }
   };
+  const fetchContainerStats = async (containerId) => {
+    try {
+      const response = await fetch(
+        `http://localhost:8000/containers/${containerId}/stats`,
+      );
 
+      if (!response.ok) {
+        throw new Error("Failed to fetch container statistics");
+      }
+
+      const data = await response.json();
+
+      setContainerStats((previousStats) => ({
+        ...previousStats,
+        [containerId]: data,
+      }));
+    } catch (error) {
+      console.error("Statistics error:", error.message);
+    }
+  };
   useEffect(() => {
     fetchContainers();
   }, []);
+
+  useEffect(() => {
+    const runningContainers = containers.filter(
+      (container) => container.status === "Running",
+    );
+
+    const refreshStats = () => {
+      runningContainers.forEach((container) => {
+        fetchContainerStats(container.id);
+      });
+    };
+
+    refreshStats();
+
+    const interval = setInterval(refreshStats, 5000);
+
+    return () => clearInterval(interval);
+  }, [containers]);
+
   const handleContainerAction = (containerId, action) => {
     const container = containers.find((item) => item.id === containerId);
 
@@ -148,7 +188,9 @@ function Containers() {
               <tr>
                 <th>Container</th>
                 <th>Docker Image</th>
-
+                <th>CPU Usage</th>
+                <th>Memory Usage</th>
+                <th>Network I/O</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -158,12 +200,106 @@ function Containers() {
               {filteredContainers.length > 0 ? (
                 filteredContainers.map((container) => (
                   <tr key={container.id}>
+                    {/* Container Name */}
                     <td>
                       <strong>{container.name}</strong>
                     </td>
 
+                    {/* Docker Image */}
                     <td>{container.image}</td>
 
+                    {/* CPU Usage */}
+                    <td>
+                      {container.status !== "Running" ? (
+                        "—"
+                      ) : containerStats[container.id] ? (
+                        <div className="usage-cell">
+                          <div className="usage-value">
+                            {containerStats[container.id].cpu_percent}%
+                          </div>
+
+                          <div className="usage-bar">
+                            <div
+                              className="usage-fill cpu-fill"
+                              style={{
+                                width: `${Math.min(
+                                  containerStats[container.id].cpu_percent,
+                                  100,
+                                )}%`,
+                              }}
+                            ></div>
+                          </div>
+                        </div>
+                      ) : (
+                        "Loading..."
+                      )}
+                    </td>
+
+                    {/* Memory Usage */}
+                    <td>
+                      {container.status !== "Running" ? (
+                        "—"
+                      ) : containerStats[container.id] ? (
+                        <div className="usage-cell">
+                          <div className="usage-value">
+                            {(
+                              containerStats[container.id].memory_usage_bytes /
+                              (1024 * 1024)
+                            ).toFixed(2)}{" "}
+                            MB
+                          </div>
+
+                          <div className="usage-bar">
+                            <div
+                              className="usage-fill memory-fill"
+                              style={{
+                                width: `${Math.min(
+                                  containerStats[container.id].memory_percent,
+                                  100,
+                                )}%`,
+                              }}
+                            ></div>
+                          </div>
+                        </div>
+                      ) : (
+                        "Loading..."
+                      )}
+                    </td>
+
+                    {/* Network I/O */}
+                    <td>
+                      {container.status !== "Running" ? (
+                        "—"
+                      ) : containerStats[container.id] ? (
+                        <div className="network-usage">
+                          <div className="network-rx">
+                            <span>RX</span>
+                            <strong>
+                              {(
+                                containerStats[container.id].network_rx_bytes /
+                                1024
+                              ).toFixed(2)}{" "}
+                              KB
+                            </strong>
+                          </div>
+
+                          <div className="network-tx">
+                            <span>TX</span>
+                            <strong>
+                              {(
+                                containerStats[container.id].network_tx_bytes /
+                                1024
+                              ).toFixed(2)}{" "}
+                              KB
+                            </strong>
+                          </div>
+                        </div>
+                      ) : (
+                        "Loading..."
+                      )}
+                    </td>
+
+                    {/* Status */}
                     <td>
                       <span
                         className={`container-status ${container.status.toLowerCase()}`}
@@ -173,6 +309,7 @@ function Containers() {
                       </span>
                     </td>
 
+                    {/* Actions */}
                     <td>
                       {container.status === "Running" ? (
                         <>
@@ -209,7 +346,7 @@ function Containers() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="4" className="container-empty">
+                  <td colSpan="7" className="container-empty">
                     No containers found.
                   </td>
                 </tr>

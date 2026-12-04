@@ -1,5 +1,93 @@
+import { useState, useEffect } from "react";
 import "./Dashboard.css";
 function Dashboard() {
+  const [containers, setContainers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const [cpuHistory, setCpuHistory] = useState([]);
+  const [currentCpu, setCurrentCpu] = useState(0);
+
+  const fetchContainers = async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch("http://localhost:8000/containers");
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch containers");
+      }
+
+      const data = await response.json();
+      setContainers(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+  const fetchCpuStats = async () => {
+    if (containers.length === 0) return;
+
+    const running = containers.filter(
+      (container) => container.status === "running",
+    );
+
+    if (running.length === 0) return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/containers/${running[0].id}/stats`,
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch CPU statistics");
+      }
+
+      const data = await response.json();
+
+      setCurrentCpu(data.cpu_percent);
+
+      setCpuHistory((previous) => [...previous.slice(-11), data.cpu_percent]);
+    } catch (err) {
+      console.error("CPU monitoring error:", err.message);
+    }
+  };
+  useEffect(() => {
+    fetchContainers();
+  }, []);
+
+  useEffect(() => {
+    if (containers.length === 0) return;
+
+    fetchCpuStats();
+
+    const interval = setInterval(fetchCpuStats, 5000);
+
+    return () => clearInterval(interval);
+  }, [containers]);
+
+  const totalContainers = containers.length;
+
+  const runningContainers = containers.filter(
+    (container) => container.status === "running",
+  ).length;
+
+  const notRunningContainers = containers.filter(
+    (container) => container.status !== "running",
+  ).length;
+  const cpuChartPoints = cpuHistory
+    .map((value, index) => {
+      const x =
+        cpuHistory.length === 1 ? 0 : (index / (cpuHistory.length - 1)) * 600;
+
+      const y = 200 - (Math.min(value, 100) / 100) * 200;
+
+      return `${x},${y}`;
+    })
+    .join(" ");
+
   return (
     <div className="dashboard-page">
       {/* PAGE HEADING */}
@@ -10,8 +98,12 @@ function Dashboard() {
           <p>Monitor your infrastructure, deployments and system health.</p>
         </div>
 
-        <button className="refresh-button" type="button">
-          ↻ Refresh
+        <button
+          className="refresh-button"
+          onClick={fetchContainers}
+          disabled={loading}
+        >
+          {loading ? "Refreshing..." : "Refresh"}
         </button>
       </div>
 
@@ -19,38 +111,46 @@ function Dashboard() {
       <section className="metrics-grid dashboard-metrics">
         <div className="metric-card">
           <div className="metric-top">
-            <p>CPU Usage</p>
+            <p>Managed Containers</p>
             <span className="metric-icon">⌁</span>
           </div>
-          <h2>42.8%</h2>
-          <span className="metric-positive">Normal utilization</span>
+          <h2>{totalContainers}</h2>{" "}
+          <span className="metric-positive">
+            <p>Containers monitored by CloudPilot</p>
+          </span>
         </div>
 
         <div className="metric-card">
           <div className="metric-top">
-            <p>Memory Usage</p>
+            <p>Running Containers</p>
             <span className="metric-icon">▤</span>
           </div>
-          <h2>68.2%</h2>
-          <span className="metric-positive">Within limits</span>
+          <h2>{runningContainers}</h2>{" "}
+          <span className="metric-positive">
+            <p>Containers currently running</p>
+          </span>
         </div>
 
         <div className="metric-card">
           <div className="metric-top">
-            <p>Server Uptime</p>
+            <p>Not Running</p>
             <span className="metric-icon">◷</span>
           </div>
-          <h2>99.9%</h2>
-          <span className="metric-positive">Last 30 days</span>
+          <h2>{notRunningContainers}</h2>{" "}
+          <span className="metric-positive">
+            <p>Containers not currently running</p>
+          </span>
         </div>
 
         <div className="metric-card">
           <div className="metric-top">
-            <p>Deployments</p>
+            <p>API Status</p>
             <span className="metric-icon">⇧</span>
           </div>
-          <h2>12</h2>
-          <span className="metric-positive">Across environments</span>
+          <h2>{error ? "Offline" : loading ? "Connecting..." : "Connected"}</h2>{" "}
+          <span className="metric-positive">
+            <p>{error ? error : "CloudPilot backend connection"}</p>
+          </span>
         </div>
       </section>
 
@@ -59,10 +159,10 @@ function Dashboard() {
         <div className="dashboard-panel performance-panel">
           <div className="panel-heading">
             <div>
-              <h3>Resource Performance</h3>
+              <h3>Live CPU Performance — {currentCpu.toFixed(2)}%</h3>{" "}
               <p>CPU utilization over time</p>
             </div>
-            <span className="panel-period">Last 24 hours</span>
+            <span className="panel-period">Live · 5-second updates</span>
           </div>
 
           <div className="performance-chart">
@@ -96,12 +196,12 @@ function Dashboard() {
                 </defs>
 
                 <polygon
-                  points="0,145 50,125 100,140 150,95 200,115 250,80 300,105 350,65 400,90 450,55 500,80 550,45 600,65 600,200 0,200"
+                  points={`${cpuChartPoints} 600,200 0,200`}
                   fill="url(#chartFill)"
                 />
 
                 <polyline
-                  points="0,145 50,125 100,140 150,95 200,115 250,80 300,105 350,65 400,90 450,55 500,80 550,45 600,65"
+                  points={cpuChartPoints}
                   fill="none"
                   stroke="#01346B"
                   strokeWidth="3"
@@ -122,7 +222,8 @@ function Dashboard() {
           </div>
 
           <p className="demo-disclaimer">
-            Illustrative performance data — not connected to live monitoring.
+            Live CPU readings from your first running container. Showing the
+            latest 12 samples.{" "}
           </p>
         </div>
 
@@ -135,30 +236,39 @@ function Dashboard() {
           </div>
 
           <div className="health-summary">
-            <div className="health-number">7/8</div>
-            <span>Servers online</span>
+            <div className="health-number">
+              {runningContainers}/{totalContainers}
+            </div>
+            <span>Containers running</span>
           </div>
 
           <div className="health-progress">
-            <div></div>
+            <div
+              style={{
+                width:
+                  totalContainers === 0
+                    ? "0%"
+                    : `${(runningContainers / totalContainers) * 100}%`,
+              }}
+            ></div>
           </div>
 
           <div className="health-item">
             <span className="health-indicator online"></span>
-            <span>Online servers</span>
-            <strong>7</strong>
+            <span>Running containers</span>
+            <strong>{runningContainers}</strong>
           </div>
 
           <div className="health-item">
             <span className="health-indicator offline"></span>
-            <span>Offline servers</span>
-            <strong>1</strong>
+            <span>Not running</span>
+            <strong>{notRunningContainers}</strong>
           </div>
 
           <div className="health-item">
             <span className="health-indicator warning"></span>
-            <span>Warnings</span>
-            <strong>2</strong>
+            <span>Monitoring</span>
+            <strong>{error ? "Error" : loading ? "..." : "Active"}</strong>
           </div>
         </div>
       </section>
