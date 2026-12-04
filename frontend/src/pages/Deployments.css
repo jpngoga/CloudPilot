@@ -120,6 +120,15 @@
   color: #a66a08;
   background: #fff6e5;
 }
+.deployment-status.running {
+  color: #16845b;
+  background: #eaf8f1;
+}
+
+.deployment-status.pending {
+  color: #a66a08;
+  background: #fff6e5;
+}
 
 /* RESPONSIVE DESIGN */
 

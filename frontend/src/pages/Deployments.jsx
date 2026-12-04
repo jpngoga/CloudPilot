@@ -8,68 +8,104 @@ function Deployments() {
   const recordsPerPage = 3;
   const [selectedDeployment, setSelectedDeployment] = useState(null);
 
-  const [deploymentRecords, setDeploymentRecords] = useState(() => {
-    const savedDeployments = localStorage.getItem("cloudpilot-deployments");
-
-    if (savedDeployments) {
-      return JSON.parse(savedDeployments);
-    }
-
-    return [
-      {
-        id: 1,
-        application: "CloudPilot API",
-        environment: "Production",
-        version: "v1.4.2",
-        status: "Success",
-        triggeredBy: "Administrator",
-        time: "Dec 03, 2026 · 10:42 AM",
-      },
-      {
-        id: 2,
-        application: "Frontend Dashboard",
-        environment: "Production",
-        version: "v1.4.1",
-        status: "In Progress",
-        triggeredBy: "Administrator",
-        time: "Dec 03, 2026 · 11:15 AM",
-      },
-      {
-        id: 3,
-        application: "Authentication Service",
-        environment: "Staging",
-        version: "v1.3.8",
-        status: "Failed",
-        triggeredBy: "Developer",
-        time: "Dec 02, 2026 · 04:30 PM",
-      },
-      {
-        id: 4,
-        application: "Monitoring Worker",
-        environment: "Development",
-        version: "v1.2.5",
-        status: "Success",
-        triggeredBy: "Administrator",
-        time: "Dec 02, 2026 · 02:10 PM",
-      },
-      {
-        id: 5,
-        application: "CloudPilot API",
-        environment: "Staging",
-        version: "v1.4.2",
-        status: "Success",
-        triggeredBy: "Developer",
-        time: "Dec 01, 2026 · 09:20 AM",
-      },
-    ];
-  });
+  const [deploymentRecords, setDeploymentRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [redeploying, setRedeploying] = useState(false);
+  const [redeployMessage, setRedeployMessage] = useState("");
 
   useEffect(() => {
-    localStorage.setItem(
-      "cloudpilot-deployments",
-      JSON.stringify(deploymentRecords),
+    const fetchDeployments = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await fetch("http://localhost:8000/deployments");
+
+        if (!response.ok) {
+          throw new Error("Failed to fetch deployments");
+        }
+
+        const data = await response.json();
+
+        const formattedDeployments = data.map((deployment) => ({
+          id: deployment.id,
+          application: deployment.project_name,
+          environment: "Docker",
+          version: deployment.image,
+          status: deployment.status,
+          triggeredBy: "API",
+          time: deployment.created_at
+            ? new Date(deployment.created_at).toLocaleString()
+            : "—",
+        }));
+
+        setDeploymentRecords(formattedDeployments);
+      } catch (error) {
+        setError(error.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDeployments();
+  }, []);
+
+  const handleRedeploy = async () => {
+    if (!selectedDeployment || redeploying) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to redeploy ${selectedDeployment.application}?`,
     );
-  }, [deploymentRecords]);
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setRedeploying(true);
+      setRedeployMessage("");
+
+      const response = await fetch(
+        `http://localhost:8000/deployments/${selectedDeployment.id}/redeploy`,
+        {
+          method: "POST",
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Redeployment failed");
+      }
+
+      setRedeployMessage("Redeployment successful!");
+
+      setDeploymentRecords((previousRecords) =>
+        previousRecords.map((deployment) =>
+          deployment.id === selectedDeployment.id
+            ? {
+                ...deployment,
+                status: data.status,
+                time: new Date().toLocaleString(),
+              }
+            : deployment,
+        ),
+      );
+
+      setSelectedDeployment((previous) => ({
+        ...previous,
+        status: data.status,
+        time: new Date().toLocaleString(),
+      }));
+    } catch (error) {
+      setRedeployMessage(error.message);
+    } finally {
+      setRedeploying(false);
+    }
+  };
 
   const filteredDeployments = deploymentRecords.filter((deployment) => {
     const matchesSearch =
@@ -81,60 +117,16 @@ function Deployments() {
 
     return matchesSearch && matchesStatus;
   });
-  const totalPages = Math.ceil(filteredDeployments.length / recordsPerPage);
-
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredDeployments.length / recordsPerPage),
+  );
   const startIndex = (currentPage - 1) * recordsPerPage;
 
   const currentDeployments = filteredDeployments.slice(
     startIndex,
     startIndex + recordsPerPage,
   );
-
-  const handleRedeploy = () => {
-    const confirmed = window.confirm(
-      "Are you sure you want to redeploy this application?",
-    );
-
-    if (!confirmed || !selectedDeployment) {
-      return;
-    }
-    console.log("Selected deployment:", selectedDeployment);
-
-    const updatedDeployment = {
-      ...selectedDeployment,
-      status: "In Progress",
-      time: new Date().toLocaleString(),
-    };
-
-    setDeploymentRecords((previousRecords) =>
-      previousRecords.map((deployment) =>
-        deployment.id === selectedDeployment.id
-          ? updatedDeployment
-          : deployment,
-      ),
-    );
-
-    setSelectedDeployment(updatedDeployment);
-    setTimeout(() => {
-      const completedDeployment = {
-        ...updatedDeployment,
-        status: "Success",
-      };
-
-      setDeploymentRecords((previousRecords) =>
-        previousRecords.map((deployment) =>
-          deployment.id === completedDeployment.id
-            ? completedDeployment
-            : deployment,
-        ),
-      );
-
-      setSelectedDeployment(completedDeployment);
-    }, 5000);
-    console.log("Updated deployment:", updatedDeployment);
-
-    alert("Redeployment started successfully! (Demo only)");
-  };
 
   return (
     <div className="dashboard-page">
@@ -143,31 +135,35 @@ function Deployments() {
         <p>Monitor and manage your application deployments.</p>
       </div>
 
-      <section className="metrics-grid">
-        <div className="metric-card">
-          <p>Total Deployments</p>
-          <h2>24</h2>
-          <span>Across all environments</span>
-        </div>
+      <div className="metric-card">
+        <p>Total Deployments</p>
+        <h2>{deploymentRecords.length}</h2>
+        <span>Across all environments</span>
+      </div>
 
-        <div className="metric-card">
-          <p>Successful</p>
-          <h2>21</h2>
-          <span>Completed successfully</span>
-        </div>
+      <div className="metric-card">
+        <p>Running</p>
+        <h2>
+          {deploymentRecords.filter((item) => item.status === "running").length}
+        </h2>
+        <span>Currently running</span>
+      </div>
 
-        <div className="metric-card">
-          <p>Failed</p>
-          <h2>2</h2>
-          <span>Require attention</span>
-        </div>
+      <div className="metric-card">
+        <p>Failed</p>
+        <h2>
+          {deploymentRecords.filter((item) => item.status === "failed").length}
+        </h2>
+        <span>Require attention</span>
+      </div>
 
-        <div className="metric-card">
-          <p>In Progress</p>
-          <h2>1</h2>
-          <span>Currently deploying</span>
-        </div>
-      </section>
+      <div className="metric-card">
+        <p>Pending</p>
+        <h2>
+          {deploymentRecords.filter((item) => item.status === "pending").length}
+        </h2>
+        <span>Awaiting deployment</span>
+      </div>
 
       <section className="deployment-history">
         <div className="deployment-history-heading">
@@ -203,12 +199,19 @@ function Deployments() {
             }}
           >
             <option value="All">All statuses</option>
-            <option value="Success">Success</option>
-            <option value="Failed">Failed</option>
-            <option value="In Progress">In Progress</option>
+            <option value="running">Running</option>
+            <option value="pending">Pending</option>
+            <option value="failed">Failed</option>
           </select>
         </div>
 
+        {loading && (
+          <p className="deployment-message">Loading deployments...</p>
+        )}
+
+        {error && (
+          <p className="deployment-message deployment-error">{error}</p>
+        )}
         <div className="deployment-table-wrapper">
           <table className="deployment-table">
             <thead>
@@ -224,34 +227,42 @@ function Deployments() {
             </thead>
 
             <tbody>
-              {currentDeployments.map((deployment) => (
-                <tr key={deployment.id}>
-                  <td className="deployment-application">
-                    {deployment.application}
-                  </td>
-                  <td>{deployment.environment}</td>
-                  <td>{deployment.version}</td>
-                  <td>
-                    <span
-                      className={`deployment-status ${deployment.status
-                        .toLowerCase()
-                        .replace(" ", "-")}`}
-                    >
-                      {deployment.status}
-                    </span>
-                  </td>
-                  <td>{deployment.triggeredBy}</td>
-                  <td>{deployment.time}</td>
-                  <td>
-                    <button
-                      className="deployment-view-button"
-                      onClick={() => setSelectedDeployment(deployment)}
-                    >
-                      View
-                    </button>{" "}
+              {currentDeployments.length === 0 ? (
+                <tr>
+                  <td colSpan="7" className="deployment-empty">
+                    No deployments found.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                currentDeployments.map((deployment) => (
+                  <tr key={deployment.id}>
+                    <td className="deployment-application">
+                      {deployment.application}
+                    </td>
+                    <td>{deployment.environment}</td>
+                    <td>{deployment.version}</td>
+                    <td>
+                      <span
+                        className={`deployment-status ${deployment.status
+                          .toLowerCase()
+                          .replace(" ", "-")}`}
+                      >
+                        {deployment.status}
+                      </span>
+                    </td>
+                    <td>{deployment.triggeredBy}</td>
+                    <td>{deployment.time}</td>
+                    <td>
+                      <button
+                        className="deployment-view-button"
+                        onClick={() => setSelectedDeployment(deployment)}
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -267,25 +278,39 @@ function Deployments() {
                 Close
               </button>
             </div>
-            <button className="redeploy-button" onClick={handleRedeploy}>
-              Redeploy
+
+            {redeployMessage && (
+              <p className="deployment-message">{redeployMessage}</p>
+            )}
+
+            <button
+              className="redeploy-button"
+              onClick={handleRedeploy}
+              disabled={redeploying}
+            >
+              {redeploying ? "Redeploying..." : "Redeploy"}
             </button>
+
             <div className="deployment-progress">
               <div className="deployment-progress-header">
                 <strong>Deployment Progress</strong>
                 <span>
-                  {selectedDeployment.status === "Success"
+                  {selectedDeployment.status === "running"
                     ? "100%"
-                    : "In Progress"}
+                    : selectedDeployment.status === "failed"
+                      ? "Failed"
+                      : "Pending"}
                 </span>
               </div>
 
               <div className="deployment-progress-track">
                 <div
                   className={`deployment-progress-fill ${
-                    selectedDeployment.status === "Success"
+                    selectedDeployment.status === "running"
                       ? "completed"
-                      : "running"
+                      : selectedDeployment.status === "failed"
+                        ? "failed"
+                        : "running"
                   }`}
                 ></div>
               </div>
@@ -319,8 +344,8 @@ function Deployments() {
         )}
         <div className="pagination">
           <button
-            onClick={() => setCurrentPage((page) => page - 1)}
-            disabled={currentPage === 1}
+            onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+            disabled={currentPage <= 1}
           >
             Previous
           </button>
@@ -330,8 +355,10 @@ function Deployments() {
           </span>
 
           <button
-            onClick={() => setCurrentPage((page) => page + 1)}
-            disabled={currentPage === totalPages}
+            onClick={() =>
+              setCurrentPage((page) => Math.min(totalPages, page + 1))
+            }
+            disabled={currentPage >= totalPages}
           >
             Next
           </button>

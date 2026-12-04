@@ -317,12 +317,12 @@
 
 .dashboard-layout {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   background: #f8fafc;
 }
 
 /* SIDEBAR */
-
 .dashboard-sidebar {
   width: 260px;
   min-height: 100vh;
@@ -331,7 +331,12 @@
   padding: 28px 20px;
   display: flex;
   flex-direction: column;
+  height: 100vh;
+  flex-shrink: 0;
+  overflow-y: auto;
 }
+
+
 
 .dashboard-brand {
   display: flex;
@@ -513,6 +518,8 @@
 .dashboard-content {
   flex: 1;
   min-width: 0;
+  height: 100vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
 }

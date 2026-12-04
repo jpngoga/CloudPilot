@@ -1,8 +1,9 @@
 
 import docker
-
+import os
 from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from database import Base, engine, get_db
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,14 +29,268 @@ def root():
         "message": "Welcome to CloudPilot API",
         "status": "online",
     }
+@app.get("/infrastructure/api/stats")
+def get_api_container_stats():
+    try:
+        client = docker.from_env()
 
+        try:
+            container = client.containers.get("cloudpilot-api")
+
+            if container.status != "running":
+                raise HTTPException(
+                    status_code=400,
+                    detail="CloudPilot API container is not running",
+                )
+
+            stats = container.stats(stream=False)
+
+            cpu_stats = stats["cpu_stats"]
+            precpu_stats = stats["precpu_stats"]
+
+            cpu_delta = (
+                cpu_stats["cpu_usage"]["total_usage"]
+                - precpu_stats["cpu_usage"]["total_usage"]
+            )
+
+            system_delta = (
+                cpu_stats["system_cpu_usage"]
+                - precpu_stats["system_cpu_usage"]
+            )
+
+            online_cpus = cpu_stats.get(
+                "online_cpus",
+                len(cpu_stats["cpu_usage"].get("percpu_usage", [])),
+            )
+
+            cpu_percent = 0.0
+
+            if system_delta > 0 and cpu_delta >= 0:
+                cpu_percent = (
+                    (cpu_delta / system_delta)
+                    * online_cpus
+                    * 100.0
+                )
+
+            memory_stats = stats["memory_stats"]
+            memory_usage = memory_stats["usage"]
+            memory_limit = memory_stats["limit"]
+
+            memory_percent = (
+                (memory_usage / memory_limit) * 100.0
+                if memory_limit > 0
+                else 0.0
+            )
+
+            return {
+                "container_name": container.name,
+                "cpu_percent": round(cpu_percent, 2),
+                "memory_usage_bytes": memory_usage,
+                "memory_limit_bytes": memory_limit,
+                "memory_percent": round(memory_percent, 2),
+            }
+
+        finally:
+            client.close()
+
+    except docker.errors.DockerException:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to retrieve API container statistics",
+        )
+@app.get("/infrastructure/frontend/stats")
+def get_frontend_container_stats():
+    try:
+        client = docker.from_env()
+
+        try:
+            container = client.containers.get("cloudpilot-frontend")
+
+            if container.status != "running":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Frontend container is not running",
+                )
+
+            stats = container.stats(stream=False)
+
+            cpu_stats = stats["cpu_stats"]
+            precpu_stats = stats["precpu_stats"]
+
+            cpu_delta = (
+                cpu_stats["cpu_usage"]["total_usage"]
+                - precpu_stats["cpu_usage"]["total_usage"]
+            )
+
+            system_delta = (
+                cpu_stats["system_cpu_usage"]
+                - precpu_stats["system_cpu_usage"]
+            )
+
+            online_cpus = cpu_stats.get(
+                "online_cpus",
+                len(cpu_stats["cpu_usage"].get("percpu_usage", [])),
+            )
+
+            cpu_percent = 0.0
+
+            if system_delta > 0 and cpu_delta >= 0:
+                cpu_percent = (
+                    (cpu_delta / system_delta)
+                    * online_cpus
+                    * 100.0
+                )
+
+            memory_stats = stats["memory_stats"]
+            memory_usage = memory_stats["usage"]
+            memory_limit = memory_stats["limit"]
+
+            memory_percent = (
+                (memory_usage / memory_limit) * 100.0
+                if memory_limit > 0
+                else 0.0
+            )
+
+            return {
+                "container_name": container.name,
+                "cpu_percent": round(cpu_percent, 2),
+                "memory_usage_bytes": memory_usage,
+                "memory_limit_bytes": memory_limit,
+                "memory_percent": round(memory_percent, 2),
+            }
+
+        finally:
+            client.close()
+
+    except docker.errors.DockerException:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to retrieve frontend container statistics",
+        )
 
 @app.get("/health")
 def health_check():
-    return {
-        "status": "healthy",
+    checks = {
+        "api": "healthy",
+        "docker": "unavailable",
+        "database": "unavailable",
     }
 
+    try:
+        client = docker.from_env()
+        client.ping()
+        client.close()
+        checks["docker"] = "healthy"
+    except docker.errors.DockerException:
+        checks["docker"] = "unhealthy"
+
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        checks["database"] = "healthy"
+    except Exception:
+        checks["database"] = "unhealthy"
+
+    overall_status = (
+        "healthy"
+        if all(value == "healthy" for value in checks.values())
+        else "degraded"
+    )
+
+    return {
+        "status": overall_status,
+        "components": checks,
+    }
+
+@app.get("/infrastructure/docker/stats")
+def get_docker_stats():
+    try:
+        client = docker.from_env()
+
+        try:
+            containers = client.containers.list()
+
+            total_cpu = 0.0
+            total_memory = 0
+            total_memory_limit = 0
+
+            for container in containers:
+                stats = container.stats(stream=False)
+
+                cpu_stats = stats["cpu_stats"]
+                precpu_stats = stats["precpu_stats"]
+
+                cpu_delta = (
+                    cpu_stats["cpu_usage"]["total_usage"]
+                    - precpu_stats["cpu_usage"]["total_usage"]
+                )
+
+                system_delta = (
+                    cpu_stats["system_cpu_usage"]
+                    - precpu_stats["system_cpu_usage"]
+                )
+
+                online_cpus = cpu_stats.get(
+                    "online_cpus",
+                    len(cpu_stats["cpu_usage"].get("percpu_usage", [])),
+                )
+
+                if system_delta > 0 and cpu_delta >= 0:
+                    total_cpu += (
+                        (cpu_delta / system_delta)
+                        * online_cpus
+                        * 100.0
+                    )
+
+                memory_stats = stats["memory_stats"]
+
+                total_memory += memory_stats["usage"]
+                total_memory_limit += memory_stats["limit"]
+
+            memory_percent = (
+                (total_memory / total_memory_limit) * 100.0
+                if total_memory_limit > 0
+                else 0.0
+            )
+
+            return {
+                "running_containers": len(containers),
+                "cpu_percent": round(total_cpu, 2),
+                "memory_usage_bytes": total_memory,
+                "memory_limit_bytes": total_memory_limit,
+                "memory_percent": round(memory_percent, 2),
+            }
+
+        finally:
+            client.close()
+
+    except docker.errors.DockerException:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to retrieve Docker resource statistics",
+        )
+@app.get("/infrastructure/database/stats")
+def get_database_stats(db: Session = Depends(get_db)):
+    database_path = "/data/cloudpilot.db"
+
+    try:
+        db.execute(text("SELECT 1"))
+
+        database_size_bytes = os.path.getsize(database_path)
+
+        return {
+            "status": "healthy",
+            "database_size_bytes": database_size_bytes,
+            "database_size_mb": round(
+                database_size_bytes / (1024 * 1024), 2
+            ),
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to retrieve database statistics",
+        )
 
 @app.get("/containers")
 def list_containers():
@@ -367,4 +622,82 @@ def create_deployment(
             detail=f"Docker deployment failed: {str(error)}",
         )
 
+@app.post("/deployments/{deployment_id}/redeploy")
+def redeploy_deployment(
+    deployment_id: int,
+    db: Session = Depends(get_db),
+):
+    deployment = db.query(Deployment).filter(
+        Deployment.id == deployment_id
+    ).first()
 
+    if not deployment:
+        raise HTTPException(
+            status_code=404,
+            detail="Deployment not found",
+        )
+
+    client = docker.from_env()
+
+    try:
+        # Pull the image before replacing the existing container.
+        client.images.pull(deployment.image)
+
+        # Find the existing container by its stored name.
+        try:
+            old_container = client.containers.get(
+                deployment.container_name
+            )
+
+            if old_container.labels.get("com.cloudpilot.managed") != "true":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Container is not managed by CloudPilot",
+                )
+
+            old_container.reload()
+
+            if old_container.status == "running":
+                old_container.stop()
+
+            old_container.remove()
+
+        except docker.errors.NotFound:
+            pass
+
+        deployment.status = "pending"
+        db.commit()
+
+        # Create the replacement container.
+        container = client.containers.run(
+            deployment.image,
+            name=deployment.container_name,
+            detach=True,
+            labels={"com.cloudpilot.managed": "true"},
+        )
+
+        deployment.container_id = container.id
+        deployment.status = "running"
+
+        db.commit()
+        db.refresh(deployment)
+
+        return {
+            "message": "Redeployment successful",
+            "deployment_id": deployment.id,
+            "container_id": container.short_id,
+            "container_name": container.name,
+            "status": deployment.status,
+        }
+
+    except docker.errors.DockerException as error:
+        deployment.status = "failed"
+        db.commit()
+
+        raise HTTPException(
+            status_code=502,
+            detail=f"Docker redeployment failed: {str(error)}",
+        )
+
+    finally:
+        client.close()

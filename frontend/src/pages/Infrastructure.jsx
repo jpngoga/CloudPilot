@@ -1,160 +1,251 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "./Infrastructure.css";
-const servers = [
-  {
-    id: 1,
-    name: "CloudPilot API Server",
-    environment: "Production",
-    ip: "192.168.1.10",
-    cpu: 46,
-    memory: 58,
-    status: "Online",
-  },
-  {
-    id: 2,
-    name: "Frontend Server",
-    environment: "Production",
-    ip: "192.168.1.11",
-    cpu: 65,
-    memory: 54,
-    status: "Online",
-  },
-  {
-    id: 3,
-    name: "Authentication Server",
-    environment: "Staging",
-    ip: "192.168.1.12",
-    cpu: 51,
-    memory: 72,
-    status: "Online",
-  },
-  {
-    id: 4,
-    name: "Monitoring Server",
-    environment: "Development",
-    ip: "192.168.1.13",
-    cpu: 60,
-    memory: 40,
-    status: "Online",
-  },
-];
+
 function Infrastructure() {
   const navigate = useNavigate();
   const { serverId } = useParams();
 
-  const [environmentFilter, setEnvironmentFilter] = useState("All");
+  const [servers, setServers] = useState([
+    {
+      id: 1,
+      name: "CloudPilot API",
+      type: "Backend Service",
+      status: "Checking",
+    },
+    {
+      id: 2,
+      name: "Frontend",
+      type: "Web Application",
+      status: "Checking",
+    },
+    {
+      id: 3,
+      name: "Docker Engine",
+      type: "Container Runtime",
+      status: "Checking",
+    },
+    {
+      id: 4,
+      name: "SQLite Database",
+      type: "Database",
+      status: "Checking",
+    },
+  ]);
+
+  const [healthLoading, setHealthLoading] = useState(true);
+  const [healthError, setHealthError] = useState("");
+  const [apiMetrics, setApiMetrics] = useState(null);
+  const [frontendMetrics, setFrontendMetrics] = useState(null);
+  const [dockerMetrics, setDockerMetrics] = useState(null);
+  const [databaseMetrics, setDatabaseMetrics] = useState(null);
+
+  useEffect(() => {
+    const checkInfrastructure = async () => {
+      try {
+        setHealthLoading(true);
+        setHealthError("");
+
+        const response = await fetch("http://localhost:8000/health");
+        const frontendResponse = await fetch(window.location.origin);
+        const frontendStatus = frontendResponse.ok ? "healthy" : "unhealthy";
+
+        if (!response.ok) {
+          throw new Error("Unable to retrieve infrastructure health");
+        }
+
+        const data = await response.json();
+        try {
+          const metricsResponse = await fetch(
+            "http://localhost:8000/infrastructure/api/stats",
+          );
+
+          if (!metricsResponse.ok) {
+            throw new Error("Unable to retrieve API metrics");
+          }
+
+          const metricsData = await metricsResponse.json();
+          setApiMetrics(metricsData);
+        } catch {
+          setApiMetrics(null);
+        }
+
+        try {
+          const frontendMetricsResponse = await fetch(
+            "http://localhost:8000/infrastructure/frontend/stats",
+          );
+
+          if (!frontendMetricsResponse.ok) {
+            throw new Error("Unable to retrieve frontend metrics");
+          }
+
+          const frontendMetricsData = await frontendMetricsResponse.json();
+          setFrontendMetrics(frontendMetricsData);
+        } catch {
+          setFrontendMetrics(null);
+        }
+
+        try {
+          const dockerMetricsResponse = await fetch(
+            "http://localhost:8000/infrastructure/docker/stats",
+          );
+
+          if (!dockerMetricsResponse.ok) {
+            throw new Error("Unable to retrieve Docker metrics");
+          }
+
+          const dockerMetricsData = await dockerMetricsResponse.json();
+          setDockerMetrics(dockerMetricsData);
+        } catch {
+          setDockerMetrics(null);
+        }
+
+        try {
+          const databaseMetricsResponse = await fetch(
+            "http://localhost:8000/infrastructure/database/stats",
+          );
+
+          if (!databaseMetricsResponse.ok) {
+            throw new Error("Unable to retrieve database metrics");
+          }
+
+          const databaseMetricsData = await databaseMetricsResponse.json();
+          setDatabaseMetrics(databaseMetricsData);
+        } catch {
+          setDatabaseMetrics(null);
+        }
+        const components = data.components;
+
+        setServers((previousServers) =>
+          previousServers.map((server) => {
+            let componentStatus;
+
+            if (server.id === 1) {
+              componentStatus = components.api;
+            } else if (server.id === 2) {
+              componentStatus = frontendStatus;
+            } else if (server.id === 3) {
+              componentStatus = components.docker;
+            } else if (server.id === 4) {
+              componentStatus = components.database;
+            }
+
+            return {
+              ...server,
+              status: componentStatus === "healthy" ? "Online" : "Offline",
+            };
+          }),
+        );
+      } catch (error) {
+        setHealthError(error.message);
+      } finally {
+        setHealthLoading(false);
+      }
+    };
+
+    checkInfrastructure();
+  }, []);
+
   const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
 
   const selectedServer = serverId
     ? servers.find((server) => server.id === Number(serverId))
     : null;
 
-  // SERVER HEALTH CALCULATIONS
+  // INFRASTRUCTURE HEALTH CALCULATIONS
 
   const totalServers = servers.length;
 
   const onlineServers = servers.filter((server) => server.status === "Online");
 
-  const averageCpu = (
-    servers.reduce((total, server) => total + server.cpu, 0) / totalServers
-  ).toFixed(1);
+  const offlineServers = servers.filter(
+    (server) => server.status === "Offline",
+  );
 
-  const averageMemory = (
-    servers.reduce((total, server) => total + server.memory, 0) / totalServers
-  ).toFixed(1);
-
-  const availability = Math.round((onlineServers.length / totalServers) * 100);
-
-  // DETERMINE RESOURCE HEALTH
-
-  const getHealthStatus = (value) => {
-    if (value >= 80) {
-      return "critical";
-    }
-
-    if (value >= 60) {
-      return "warning";
-    }
-
-    return "healthy";
-  };
+  const availability = totalServers
+    ? Math.round((onlineServers.length / totalServers) * 100)
+    : 0;
 
   const filteredServers = servers.filter((server) => {
-    const matchesEnvironment =
-      environmentFilter === "All" || server.environment === environmentFilter;
-
     const matchesSearch =
       server.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      server.ip.includes(searchTerm);
+      server.type.toLowerCase().includes(searchTerm.toLowerCase());
 
-    return matchesEnvironment && matchesSearch;
+    const matchesStatus =
+      statusFilter === "All" || server.status === statusFilter;
+
+    return matchesSearch && matchesStatus;
   });
   return (
     <div className="dashboard-page">
       <div className="page-heading">
         <h1>Infrastructure</h1>
-        <p>Monitor the health and performance of your infrastructure.</p>
+        <p>
+          Monitor the health and availability of your CloudPilot services.
+        </p>{" "}
       </div>
 
       <section className="metrics-grid">
         <div className="metric-card">
-          <p>Total Servers</p>
+          <p>Total Components</p>
           <h2>{totalServers}</h2>
-          <span>Registered servers</span>
+          <span>Registered infrastructure components</span>
         </div>
 
         <div className="metric-card">
-          <p>Online Servers</p>
+          <p>Operational</p>
           <h2>{onlineServers.length}</h2>
-          <span>Currently operational</span>
+          <span>Currently healthy</span>
         </div>
 
         <div className="metric-card">
-          <p>Offline Servers</p>
-          <h2>
-            {servers.filter((server) => server.status === "Offline").length}
-          </h2>
+          <p>Offline</p>
+          <h2>{offlineServers.length}</h2>
           <span>Require attention</span>
         </div>
 
         <div className="metric-card">
-          <p>Environments</p>
-          <h2>{new Set(servers.map((server) => server.environment)).size}</h2>
-          <span>Development, staging, production</span>
+          <p>Availability</p>
+          <h2>{healthLoading ? "—" : `${availability}%`}</h2>
+          <span>Component availability</span>
         </div>
       </section>
       <section className="server-health-overview">
         <div className="health-card">
-          <h3>CPU Health</h3>
+          <h3>API Health</h3>
           <div className="health-value">
             <span
-              className={`health-indicator ${getHealthStatus(Number(averageCpu))}`}
+              className={`health-indicator ${onlineServers.some((server) => server.id === 1) ? "healthy" : "critical"}`}
             ></span>
-            {averageCpu}%
-          </div>{" "}
-          <span className="health-description">Average CPU utilization</span>
-        </div>
-
-        <div className="health-card">
-          <h3>Memory Health</h3>
-          <div className="health-value">
-            <span
-              className={`health-indicator ${getHealthStatus(Number(averageMemory))}`}
-            ></span>
-            {averageMemory}%
-          </div>{" "}
-          <span className="health-description">Average memory utilization</span>
-        </div>
-
-        <div className="health-card">
-          <h3>Server Availability</h3>
-          <div className="health-value">
-            <span className="health-indicator"></span>
-            {availability}%{" "}
+            {healthLoading ? "Checking..." : servers[0].status}
           </div>
           <span className="health-description">
-            {onlineServers.length} out of {totalServers} servers online
+            FastAPI backend availability
+          </span>
+        </div>
+
+        <div className="health-card">
+          <h3>Docker Health</h3>
+          <div className="health-value">
+            <span
+              className={`health-indicator ${onlineServers.some((server) => server.id === 3) ? "healthy" : "critical"}`}
+            ></span>
+            {healthLoading ? "Checking..." : servers[2].status}
+          </div>
+          <span className="health-description">Docker Engine connectivity</span>
+        </div>
+
+        <div className="health-card">
+          <h3>Database Health</h3>
+          <div className="health-value">
+            <span
+              className={`health-indicator ${onlineServers.some((server) => server.id === 4) ? "healthy" : "critical"}`}
+            ></span>
+            {healthLoading ? "Checking..." : servers[3].status}
+          </div>
+          <span className="health-description">
+            SQLite database connectivity
           </span>
         </div>
       </section>
@@ -168,60 +259,92 @@ function Infrastructure() {
           </button>
 
           <div className="section-heading">
-            <h2>Server Details</h2>
+            <h2>Component Details</h2>
             <p>{selectedServer.name}</p>
           </div>
 
           <div className="server-details-grid">
             <div>
-              <span>Environment</span>
-              <strong>{selectedServer.environment}</strong>
+              <span>Component Type</span>
+              <strong>{selectedServer.type}</strong>
             </div>
+
             <div>
-              <span>IP Address</span>
-              <strong>{selectedServer.ip}</strong>
+              <span>Component ID</span>
+              <strong>{selectedServer.id}</strong>
             </div>
+
+            <div>
+              <span>Monitoring</span>
+              <strong>Live Health Check</strong>
+            </div>
+
             <div>
               <span>CPU Usage</span>
-              <strong>{selectedServer.cpu}%</strong>
+              <strong>
+                {selectedServer.id === 1 && apiMetrics
+                  ? `${apiMetrics.cpu_percent}%`
+                  : selectedServer.id === 2 && frontendMetrics
+                    ? `${frontendMetrics.cpu_percent}%`
+                    : selectedServer.id === 3 && dockerMetrics
+                      ? `${dockerMetrics.cpu_percent}%`
+                      : selectedServer.id === 4 && databaseMetrics
+                        ? "N/A"
+                        : "Not available"}
+              </strong>
             </div>
+
             <div>
               <span>Memory Usage</span>
-              <strong>{selectedServer.memory}%</strong>
+              <strong>
+                {selectedServer.id === 1 && apiMetrics
+                  ? `${(apiMetrics.memory_usage_bytes / (1024 * 1024)).toFixed(2)} MiB`
+                  : selectedServer.id === 2 && frontendMetrics
+                    ? `${(frontendMetrics.memory_usage_bytes / (1024 * 1024)).toFixed(2)} MiB`
+                    : selectedServer.id === 3 && dockerMetrics
+                      ? `${(dockerMetrics.memory_usage_bytes / (1024 * 1024)).toFixed(2)} MiB`
+                      : selectedServer.id === 4 && databaseMetrics
+                        ? `${databaseMetrics.database_size_mb} MiB`
+                        : "Not available"}
+              </strong>
             </div>
+
             <div>
               <span>Status</span>
-              <strong>{selectedServer.status}</strong>
+              <strong>
+                {healthLoading ? "Checking..." : selectedServer.status}
+              </strong>
             </div>
           </div>
         </section>
       ) : (
         <section className="server-inventory">
           <div className="section-heading">
-            <h2>Server Inventory</h2>
-            <p>Monitor and manage your registered servers.</p>
+            <h2>Component Inventory</h2>
+            <p>
+              Monitor the health of your CloudPilot infrastructure components.
+            </p>
           </div>
 
           <div className="server-filters">
             <input
               type="text"
-              placeholder="Search server name or IP..."
+              placeholder="Search component name or type..."
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               className="server-search"
             />
 
-            <label htmlFor="environment-filter">Filter by environment:</label>
-
+            <label htmlFor="status-filter">Filter by status:</label>
             <select
-              id="environment-filter"
-              value={environmentFilter}
-              onChange={(event) => setEnvironmentFilter(event.target.value)}
+              id="status-filter"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
             >
-              <option value="All">All Environments</option>
-              <option value="Production">Production</option>
-              <option value="Staging">Staging</option>
-              <option value="Development">Development</option>
+              <option value="All">All Statuses</option>
+              <option value="Online">Online</option>
+              <option value="Offline">Offline</option>
+              <option value="Checking">Checking</option>
             </select>
           </div>
 
@@ -229,9 +352,9 @@ function Infrastructure() {
             <table className="server-table">
               <thead>
                 <tr>
-                  <th>SERVER NAME</th>
-                  <th>ENVIRONMENT</th>
-                  <th>IP ADDRESS</th>
+                  <th>COMPONENT NAME</th>
+                  <th>COMPONENT TYPE</th>
+                  <th>IDENTIFIER</th>
                   <th>CPU USAGE</th>
                   <th>MEMORY USAGE</th>
                   <th>STATUS</th>
@@ -243,45 +366,37 @@ function Infrastructure() {
                 {filteredServers.map((server) => (
                   <tr key={server.id}>
                     <td>{server.name}</td>
-                    <td>{server.environment}</td>
-                    <td>{server.ip}</td>
-
+                    <td>{server.type}</td>
+                    <td>Component #{server.id}</td>
                     <td>
-                      <div className="resource-cell">
-                        <div className="resource-track">
-                          <div
-                            className={`resource-fill ${
-                              server.cpu < 50 ? "cpu-low" : "cpu-high"
-                            }`}
-                            style={{ width: `${server.cpu}%` }}
-                          ></div>
-                        </div>
-                        <span>{server.cpu}%</span>
-                      </div>
+                      {server.id === 1 && apiMetrics
+                        ? `${apiMetrics.cpu_percent}%`
+                        : server.id === 2 && frontendMetrics
+                          ? `${frontendMetrics.cpu_percent}%`
+                          : server.id === 3 && dockerMetrics
+                            ? `${dockerMetrics.cpu_percent}%`
+                            : server.id === 4
+                              ? "N/A"
+                              : "—"}
                     </td>
-
                     <td>
-                      <div className="resource-cell">
-                        <div className="resource-track">
-                          <div
-                            className={`resource-fill ${
-                              server.memory < 50 ? "memory-low" : "memory-high"
-                            }`}
-                            style={{ width: `${server.memory}%` }}
-                          ></div>
-                        </div>
-                        <span>{server.memory}%</span>
-                      </div>
+                      {server.id === 1 && apiMetrics
+                        ? `${apiMetrics.memory_percent}%`
+                        : server.id === 2 && frontendMetrics
+                          ? `${frontendMetrics.memory_percent}%`
+                          : server.id === 3 && dockerMetrics
+                            ? `${dockerMetrics.memory_percent}%`
+                            : server.id === 4 && databaseMetrics
+                              ? `${databaseMetrics.database_size_mb} MiB`
+                              : "—"}
                     </td>
-
                     <td>
                       <span
                         className={`server-status ${server.status.toLowerCase()}`}
                       >
-                        {server.status}
+                        {healthLoading ? "Checking..." : server.status}
                       </span>
                     </td>
-
                     <td>
                       <button
                         className="server-view-button"

@@ -215,7 +215,10 @@ function Containers() {
                       ) : containerStats[container.id] ? (
                         <div className="usage-cell">
                           <div className="usage-value">
-                            {containerStats[container.id].cpu_percent}%
+                            {Number(
+                              containerStats[container.id].cpu_percent,
+                            ).toFixed(2)}
+                            %{" "}
                           </div>
 
                           <div className="usage-bar">
