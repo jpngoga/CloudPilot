@@ -1,7 +1,10 @@
 
 import docker
 import os
-from fastapi import FastAPI, HTTPException, Depends
+import logging
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, HTTPException, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -386,6 +389,111 @@ def list_containers():
             status_code=503,
             detail="Unable to connect to Docker Engine",
         )
+
+@app.get("/logs")
+def get_system_logs(
+    container_id: str | None = Query(default=None),
+    level: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=1000),
+):
+    allowed_levels = {"INFO", "WARNING", "ERROR", "DEBUG"}
+
+    if level and level.upper() not in allowed_levels:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid log level",
+        )
+
+    try:
+        client = docker.from_env()
+
+        try:
+            containers = client.containers.list(
+                all=True,
+                filters={"label": "com.cloudpilot.managed=true"},
+            )
+
+            if container_id:
+                containers = [
+                    container
+                    for container in containers
+                    if container.id.startswith(container_id)
+                    or container.name == container_id
+                ]
+
+                if not containers:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="CloudPilot-managed container not found",
+                    )
+
+            logs = []
+
+            for container in containers:
+                try:
+                    output = container.logs(
+                        stdout=True,
+                        stderr=True,
+                        timestamps=True,
+                        tail=limit,
+                    )
+
+                    for line in output.decode(
+                        "utf-8",
+                        errors="replace",
+                    ).splitlines():
+
+                        parts = line.split(" ", 1)
+
+                        if len(parts) != 2:
+                            continue
+
+                        timestamp, message = parts
+
+                        message_upper = message.upper()
+
+                        if "ERROR" in message_upper or "EXCEPTION" in message_upper:
+                            log_level = "ERROR"
+                        elif "WARNING" in message_upper or "WARN" in message_upper:
+                            log_level = "WARNING"
+                        elif "DEBUG" in message_upper:
+                            log_level = "DEBUG"
+                        else:
+                            log_level = "INFO"
+
+                        if level and log_level != level.upper():
+                            continue
+
+                        logs.append({
+                            "container_id": container.short_id,
+                            "container_name": container.name,
+                            "timestamp": timestamp,
+                            "level": log_level,
+                            "message": message,
+                        })
+
+                except docker.errors.DockerException:
+                    continue
+
+            logs.sort(
+                key=lambda entry: entry["timestamp"],
+                reverse=True,
+            )
+
+            return {
+                "total": len(logs),
+                "logs": logs[:limit],
+            }
+
+        finally:
+            client.close()
+
+    except docker.errors.DockerException:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to retrieve Docker container logs",
+        ) 
+
 @app.post("/containers/{container_id}/stop")
 def stop_container(container_id: str):
 
