@@ -2,3 +2,5 @@ fastapi
 uvicorn[standard]
 docker
 sqlalchemy
+pytest
+httpx

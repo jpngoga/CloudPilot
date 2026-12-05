@@ -14,6 +14,15 @@ function Deployments() {
   const [redeploying, setRedeploying] = useState(false);
   const [redeployMessage, setRedeployMessage] = useState("");
 
+  const [newDeployment, setNewDeployment] = useState({
+    project_name: "",
+    image: "",
+    container_name: "",
+  });
+
+  const [creatingDeployment, setCreatingDeployment] = useState(false);
+  const [createMessage, setCreateMessage] = useState("");
+
   useEffect(() => {
     const fetchDeployments = async () => {
       try {
@@ -107,6 +116,65 @@ function Deployments() {
     }
   };
 
+  const handleCreateDeployment = async (event) => {
+    event.preventDefault();
+
+    if (creatingDeployment) return;
+
+    try {
+      setCreatingDeployment(true);
+      setCreateMessage("");
+
+      const response = await fetch("http://localhost:8000/deployments", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(newDeployment),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Deployment creation failed");
+      }
+
+      setCreateMessage("Deployment created successfully!");
+
+      setNewDeployment({
+        project_name: "",
+        image: "",
+        container_name: "",
+      });
+
+      const historyResponse = await fetch("http://localhost:8000/deployments");
+
+      if (!historyResponse.ok) {
+        throw new Error("Deployment created, but history refresh failed");
+      }
+
+      const historyData = await historyResponse.json();
+
+      setDeploymentRecords(
+        historyData.map((deployment) => ({
+          id: deployment.id,
+          application: deployment.project_name,
+          environment: "Docker",
+          version: deployment.image,
+          status: deployment.status,
+          triggeredBy: "API",
+          time: deployment.created_at
+            ? new Date(deployment.created_at).toLocaleString()
+            : "—",
+        })),
+      );
+    } catch (error) {
+      setCreateMessage(error.message);
+    } finally {
+      setCreatingDeployment(false);
+    }
+  };
+
   const filteredDeployments = deploymentRecords.filter((deployment) => {
     const matchesSearch =
       deployment.application.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -117,6 +185,7 @@ function Deployments() {
 
     return matchesSearch && matchesStatus;
   });
+
   const totalPages = Math.max(
     1,
     Math.ceil(filteredDeployments.length / recordsPerPage),
@@ -164,6 +233,81 @@ function Deployments() {
         </h2>
         <span>Awaiting deployment</span>
       </div>
+
+      <section className="deployment-create">
+        <div className="deployment-create-heading">
+          <h2>Create New Deployment</h2>
+          <p>Deploy a Docker image as a managed container.</p>
+        </div>
+
+        <form onSubmit={handleCreateDeployment}>
+          <div className="deployment-form-grid">
+            <div className="deployment-form-field">
+              <label htmlFor="project_name">Project Name</label>
+              <input
+                id="project_name"
+                type="text"
+                value={newDeployment.project_name}
+                onChange={(event) =>
+                  setNewDeployment({
+                    ...newDeployment,
+                    project_name: event.target.value,
+                  })
+                }
+                placeholder="e.g. My Web Application"
+                minLength={2}
+                maxLength={100}
+                required
+              />
+            </div>
+
+            <div className="deployment-form-field">
+              <label htmlFor="docker_image">Docker Image</label>
+              <input
+                id="docker_image"
+                type="text"
+                value={newDeployment.image}
+                onChange={(event) =>
+                  setNewDeployment({
+                    ...newDeployment,
+                    image: event.target.value,
+                  })
+                }
+                placeholder="e.g. nginx:alpine"
+                maxLength={255}
+                required
+              />
+            </div>
+
+            <div className="deployment-form-field">
+              <label htmlFor="container_name">Container Name</label>
+              <input
+                id="container_name"
+                type="text"
+                value={newDeployment.container_name}
+                onChange={(event) =>
+                  setNewDeployment({
+                    ...newDeployment,
+                    container_name: event.target.value,
+                  })
+                }
+                placeholder="e.g. my-web-app"
+                minLength={2}
+                maxLength={100}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="deployment-form-actions">
+            <button type="submit" disabled={creatingDeployment}>
+              {creatingDeployment ? "Deploying..." : "Create Deployment"}
+            </button>
+
+            {createMessage && <p role="status">{createMessage}</p>}
+          </div>
+        </form>
+      </section>
 
       <section className="deployment-history">
         <div className="deployment-history-heading">
