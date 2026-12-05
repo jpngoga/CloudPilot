@@ -557,9 +557,11 @@
 
 .topbar-actions {
   display: flex;
+  position: relative;
   align-items: center;
   justify-content: flex-end;
   gap: 24px;
+  
 }
 
 .notification-button {
@@ -569,6 +571,96 @@
   border-radius: 10px;
   background: #ffffff;
   cursor: pointer;
+}
+
+.notification-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 20px;
+  background: #e5484d;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+}
+
+.notification-panel {
+  position: absolute;
+  top: 58px;
+  right: 70px;
+  width: 360px;
+  max-height: 440px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(15, 23, 42, 0.15);
+  z-index: 1000;
+}
+
+.notification-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border-bottom: 1px solid #e5e7eb;
+  color: #0b1020;
+}
+
+.notification-panel-header button {
+  border: none;
+  background: transparent;
+  color: #01346b;
+  font-family: "Montserrat", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notification-empty {
+  padding: 24px 16px;
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.notification-item {
+  padding: 15px 16px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.notification-item strong {
+  color: #0b1020;
+  font-size: 13px;
+}
+
+.notification-item p {
+  margin: 6px 0;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.notification-item small {
+  color: #94a3b8;
+  font-size: 10px;
+}
+
+.notification-unread {
+  background: #eff6ff;
+  border-left: 3px solid #83add7;
 }
 
 .user-profile {
@@ -770,4 +862,71 @@ img,
 input,
 button {
   max-width: 100%;
+}
+
+
+/* =================================
+   CLOUDPILOT DARK THEME
+================================= */
+
+.dashboard-layout[data-theme="dark"] {
+  background: #101827;
+  color: #e2e8f0;
+}
+
+.dashboard-layout[data-theme="dark"] .dashboard-content,
+.dashboard-layout[data-theme="dark"] .dashboard-main {
+  background: #101827;
+  color: #e2e8f0;
+}
+
+.dashboard-layout[data-theme="dark"] .dashboard-topbar {
+  background: #172235;
+  border-bottom-color: #29374b;
+}
+
+.dashboard-layout[data-theme="dark"] .dashboard-header h1,
+.dashboard-layout[data-theme="dark"] .dashboard-heading h1,
+.dashboard-layout[data-theme="dark"] .panel-heading h3,
+.dashboard-layout[data-theme="dark"] .user-profile strong {
+  color: #f1f5f9;
+}
+
+.dashboard-layout[data-theme="dark"] .dashboard-header p,
+.dashboard-layout[data-theme="dark"] .dashboard-heading p,
+.dashboard-layout[data-theme="dark"] .user-profile span {
+  color: #a7b5c8;
+}
+
+.dashboard-layout[data-theme="dark"] .dashboard-panel,
+.dashboard-layout[data-theme="dark"] .metric-card,
+.dashboard-layout[data-theme="dark"] .settings-content,
+.dashboard-layout[data-theme="dark"] .settings-navigation,
+.dashboard-layout[data-theme="dark"] .settings-section {
+  background: #172235;
+  border-color: #29374b;
+  color: #e2e8f0;
+}
+
+.dashboard-layout[data-theme="dark"] input,
+.dashboard-layout[data-theme="dark"] select,
+.dashboard-layout[data-theme="dark"] textarea {
+  background: #101827;
+  border-color: #35445a;
+  color: #e2e8f0;
+}
+
+.dashboard-layout[data-theme="dark"] input::placeholder {
+  color: #94a3b8;
+}
+
+.dashboard-layout[data-theme="dark"] .settings-content h2,
+.dashboard-layout[data-theme="dark"] .settings-content h3,
+.dashboard-layout[data-theme="dark"] .settings-content h4 {
+  color: #f1f5f9;
+}
+
+.dashboard-layout[data-theme="dark"] .settings-content p,
+.dashboard-layout[data-theme="dark"] .settings-section-description {
+  color: #a7b5c8;
 }

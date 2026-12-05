@@ -92,6 +92,16 @@ function Deployments() {
 
       setRedeployMessage("Redeployment successful!");
 
+      window.dispatchEvent(
+        new CustomEvent("cloudpilot-notification", {
+          detail: {
+            title: "Redeployment successful",
+            message: `${selectedDeployment.application} was successfully redeployed.`,
+            type: "success",
+          },
+        }),
+      );
+
       setDeploymentRecords((previousRecords) =>
         previousRecords.map((deployment) =>
           deployment.id === selectedDeployment.id
@@ -111,6 +121,16 @@ function Deployments() {
       }));
     } catch (error) {
       setRedeployMessage(error.message);
+
+      window.dispatchEvent(
+        new CustomEvent("cloudpilot-notification", {
+          detail: {
+            title: "Redeployment failed",
+            message: `${selectedDeployment.application}: ${error.message}`,
+            type: "error",
+          },
+        }),
+      );
     } finally {
       setRedeploying(false);
     }
@@ -141,6 +161,16 @@ function Deployments() {
 
       setCreateMessage("Deployment created successfully!");
 
+      window.dispatchEvent(
+        new CustomEvent("cloudpilot-notification", {
+          detail: {
+            title: "Deployment created",
+            message: `${newDeployment.project_name} was successfully deployed.`,
+            type: "success",
+          },
+        }),
+      );
+
       setNewDeployment({
         project_name: "",
         image: "",
@@ -170,6 +200,16 @@ function Deployments() {
       );
     } catch (error) {
       setCreateMessage(error.message);
+
+      window.dispatchEvent(
+        new CustomEvent("cloudpilot-notification", {
+          detail: {
+            title: "Deployment failed",
+            message: `${newDeployment.project_name || "New deployment"}: ${error.message}`,
+            type: "error",
+          },
+        }),
+      );
     } finally {
       setCreatingDeployment(false);
     }

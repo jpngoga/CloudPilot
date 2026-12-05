@@ -19,6 +19,8 @@ app = FastAPI(
     
 )
 
+APP_ENVIRONMENT = os.getenv("CLOUDPILOT_ENV", "Development")
+
 Base.metadata.create_all(bind=engine)
 
 class DeploymentCreate(BaseModel):
@@ -31,6 +33,11 @@ def root():
     return {
         "message": "Welcome to CloudPilot API",
         "status": "online",
+    }
+@app.get("/environment")
+def get_environment():
+    return {
+        "environment": APP_ENVIRONMENT,
     }
 @app.get("/infrastructure/api/stats")
 def get_api_container_stats():
