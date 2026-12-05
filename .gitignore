@@ -14,3 +14,9 @@ dist/
 
 # Logs
 *.log
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Local SQLite databases
+*.db

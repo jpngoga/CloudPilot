@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, Integer, String
+from sqlalchemy import Column, DateTime, Float, Integer, String
+
 from database import Base
 
 
@@ -14,3 +15,14 @@ class Deployment(Base):
     container_id = Column(String, nullable=True)
     status = Column(String, nullable=False, default="pending")
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class MonitoringMetric(Base):
+    __tablename__ = "monitoring_metrics"
+
+    id = Column(Integer, primary_key=True, index=True)
+    component = Column(String, nullable=False)
+    cpu_percent = Column(Float, nullable=True)
+    memory_percent = Column(Float, nullable=True)
+    recorded_at = Column(DateTime, default=datetime.utcnow)
+

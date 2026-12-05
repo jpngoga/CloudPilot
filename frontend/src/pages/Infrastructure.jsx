@@ -1,4 +1,14 @@
 import { useEffect, useState } from "react";
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
 import { useNavigate, useParams } from "react-router-dom";
 import "./Infrastructure.css";
 
@@ -39,6 +49,7 @@ function Infrastructure() {
   const [frontendMetrics, setFrontendMetrics] = useState(null);
   const [dockerMetrics, setDockerMetrics] = useState(null);
   const [databaseMetrics, setDatabaseMetrics] = useState(null);
+  const [history, setHistory] = useState([]);
 
   useEffect(() => {
     const checkInfrastructure = async () => {
@@ -146,6 +157,35 @@ function Infrastructure() {
     checkInfrastructure();
   }, []);
 
+  useEffect(() => {
+    const collectAndLoadHistory = async () => {
+      try {
+        await fetch("http://localhost:8000/infrastructure/metrics/collect", {
+          method: "POST",
+        });
+
+        const response = await fetch(
+          "http://localhost:8000/infrastructure/metrics/history?limit=150",
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to load monitoring history");
+        }
+
+        const data = await response.json();
+        setHistory(data);
+      } catch (error) {
+        console.error("Monitoring history error:", error);
+      }
+    };
+
+    collectAndLoadHistory();
+
+    const interval = setInterval(collectAndLoadHistory, 30000);
+
+    return () => clearInterval(interval);
+  }, []);
+
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
 
@@ -177,6 +217,34 @@ function Infrastructure() {
 
     return matchesSearch && matchesStatus;
   });
+
+  const chartData = Object.values(
+    history.reduce((groups, metric) => {
+      const time = new Date(metric.recorded_at).toLocaleTimeString();
+
+      if (!groups[time]) {
+        groups[time] = { time };
+      }
+
+      if (metric.component === "CloudPilot API") {
+        groups[time].apiCpu = metric.cpu_percent;
+        groups[time].apiMemory = metric.memory_percent;
+      }
+
+      if (metric.component === "Frontend") {
+        groups[time].frontendCpu = metric.cpu_percent;
+        groups[time].frontendMemory = metric.memory_percent;
+      }
+
+      if (metric.component === "Docker") {
+        groups[time].dockerCpu = metric.cpu_percent;
+        groups[time].dockerMemory = metric.memory_percent;
+      }
+
+      return groups;
+    }, {}),
+  );
+
   return (
     <div className="dashboard-page">
       <div className="page-heading">
@@ -211,6 +279,85 @@ function Infrastructure() {
           <span>Component availability</span>
         </div>
       </section>
+      <section className="monitoring-history">
+        <div className="section-heading">
+          <h2>Historical Resource Monitoring</h2>
+          <p>CPU and memory usage over time</p>
+        </div>
+
+        <div className="history-chart-grid">
+          <div className="history-chart-card">
+            <h3>CPU Usage (%)</h3>
+
+            <ResponsiveContainer width="100%" height={280}>
+              <LineChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="time" />
+                <YAxis />
+                <Tooltip />
+                <Legend />
+                <Line
+                  type="monotone"
+                  dataKey="apiCpu"
+                  name="CloudPilot API"
+                  stroke="#01346b"
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="frontendCpu"
+                  name="Frontend"
+                  stroke="#83add7"
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="dockerCpu"
+                  name="Docker"
+                  stroke="#16a085"
+                  connectNulls
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="history-chart-card">
+            <h3>Memory Usage (%)</h3>
+
+            <ResponsiveContainer width="100%" height={280}>
+              <LineChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="time" />
+                <YAxis />
+                <Tooltip />
+                <Legend />
+                <Line
+                  type="monotone"
+                  dataKey="apiMemory"
+                  name="CloudPilot API"
+                  stroke="#01346b"
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="frontendMemory"
+                  name="Frontend"
+                  stroke="#83add7"
+                  connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="dockerMemory"
+                  name="Docker"
+                  stroke="#16a085"
+                  connectNulls
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </section>
+
       <section className="server-health-overview">
         <div className="health-card">
           <h3>API Health</h3>

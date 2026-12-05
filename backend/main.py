@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from database import Base, engine, get_db
 from fastapi.middleware.cors import CORSMiddleware
-from models import Deployment
+from models import Deployment, MonitoringMetric
 
 app = FastAPI(
     title="CloudPilot API",
@@ -269,6 +269,70 @@ def get_docker_stats():
             status_code=503,
             detail="Unable to retrieve Docker resource statistics",
         )
+@app.post("/infrastructure/metrics/collect")
+
+@app.get("/infrastructure/metrics/history")
+def get_monitoring_history(
+    component: str = None,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+):
+    query = db.query(MonitoringMetric)
+
+    if component:
+        query = query.filter(
+            MonitoringMetric.component == component
+        )
+
+    metrics = (
+        query
+        .order_by(MonitoringMetric.recorded_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+    return [
+        {
+            "component": metric.component,
+            "cpu_percent": metric.cpu_percent,
+            "memory_percent": metric.memory_percent,
+            "recorded_at": metric.recorded_at.isoformat(),
+        }
+        for metric in reversed(metrics)
+    ]
+def collect_monitoring_metrics(db: Session = Depends(get_db)):
+
+    components = [
+        ("CloudPilot API", get_api_container_stats),
+        ("Frontend", get_frontend_container_stats),
+        ("Docker", get_docker_stats),
+    ]
+
+    recorded = 0
+
+    for component, stats_function in components:
+        try:
+            stats = stats_function()
+
+            metric = MonitoringMetric(
+                component=component,
+                cpu_percent=stats["cpu_percent"],
+                memory_percent=stats["memory_percent"],
+            )
+
+            db.add(metric)
+            recorded += 1
+
+        except HTTPException:
+            continue
+
+    db.commit()
+
+    return {
+        "message": "Monitoring metrics collected",
+        "recorded": recorded,
+    }
+    
 @app.get("/infrastructure/database/stats")
 def get_database_stats(db: Session = Depends(get_db)):
     database_path = "/data/cloudpilot.db"

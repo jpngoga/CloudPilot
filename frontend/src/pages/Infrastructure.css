@@ -321,3 +321,44 @@
     padding: 12px 10px;
   }
 }
+
+/* HISTORICAL RESOURCE MONITORING */
+
+.monitoring-history {
+  margin-top: 30px;
+}
+
+.history-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 20px;
+}
+
+.history-chart-card {
+  min-width: 0;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+.history-chart-card h3 {
+  margin: 0 0 20px;
+  color: #0b1020;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .history-chart-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .history-chart-card {
+    padding: 14px;
+  }
+}
