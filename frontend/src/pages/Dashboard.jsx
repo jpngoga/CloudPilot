@@ -2,11 +2,14 @@ import { useState, useEffect } from "react";
 import "./Dashboard.css";
 function Dashboard() {
   const [containers, setContainers] = useState([]);
+  const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const [cpuHistory, setCpuHistory] = useState([]);
   const [currentCpu, setCurrentCpu] = useState(0);
+  const [apiStats, setApiStats] = useState(null);
+  const [storageStats, setStorageStats] = useState(null);
 
   const fetchContainers = async () => {
     setLoading(true);
@@ -25,6 +28,58 @@ function Dashboard() {
       setError(err.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchHealth = async () => {
+    try {
+      const response = await fetch("http://localhost:8000/health");
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch health status");
+      }
+
+      const data = await response.json();
+      setHealth(data);
+    } catch (err) {
+      console.error("Health monitoring error:", err.message);
+      setHealth(null);
+    }
+  };
+
+  const fetchApiStats = async () => {
+    try {
+      const response = await fetch(
+        "http://localhost:8000/infrastructure/api/stats",
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch API statistics");
+      }
+
+      const data = await response.json();
+      setApiStats(data);
+    } catch (err) {
+      console.error("API statistics error:", err.message);
+      setApiStats(null);
+    }
+  };
+
+  const fetchStorageStats = async () => {
+    try {
+      const response = await fetch(
+        "http://localhost:8000/infrastructure/database/stats",
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch storage statistics");
+      }
+
+      const data = await response.json();
+      setStorageStats(data);
+    } catch (err) {
+      console.error("Storage monitoring error:", err.message);
+      setStorageStats(null);
     }
   };
   const fetchCpuStats = async () => {
@@ -56,6 +111,19 @@ function Dashboard() {
   };
   useEffect(() => {
     fetchContainers();
+    fetchHealth();
+    fetchApiStats();
+    fetchStorageStats();
+
+    const healthInterval = setInterval(fetchHealth, 10000);
+    const statsInterval = setInterval(fetchApiStats, 5000);
+    const storageInterval = setInterval(fetchStorageStats, 10000);
+
+    return () => {
+      clearInterval(healthInterval);
+      clearInterval(statsInterval);
+      clearInterval(storageInterval);
+    };
   }, []);
 
   useEffect(() => {
@@ -107,7 +175,7 @@ function Dashboard() {
         </button>
       </div>
 
-      {/* KPI CARDS */}
+      {/* API CARDS */}
       <section className="metrics-grid dashboard-metrics">
         <div className="metric-card">
           <div className="metric-top">
@@ -150,6 +218,75 @@ function Dashboard() {
           <h2>{error ? "Offline" : loading ? "Connecting..." : "Connected"}</h2>{" "}
           <span className="metric-positive">
             <p>{error ? error : "CloudPilot backend connection"}</p>
+          </span>
+        </div>
+
+        <div className="metric-card">
+          <div className="metric-top">
+            <p>API Memory Usage</p>
+            <span className="metric-icon">▥</span>
+          </div>
+
+          <h2>
+            {apiStats
+              ? `${(apiStats.memory_usage_bytes / (1024 * 1024)).toFixed(1)} MB`
+              : "Loading..."}
+          </h2>
+
+          <span className="metric-positive">
+            <p>
+              {apiStats
+                ? `${apiStats.memory_percent}% of container memory limit`
+                : "Fetching memory statistics"}
+            </p>
+          </span>
+        </div>
+        <div className="metric-card">
+          <div className="metric-top">
+            <p>Database Size</p>
+            <span className="metric-icon">▤</span>
+          </div>
+          <h2>
+            {storageStats
+              ? `${storageStats.database_size_mb.toFixed(2)} MB`
+              : "Loading..."}
+          </h2>
+          <span className="metric-positive">
+            <p>CloudPilot SQLite database</p>
+          </span>
+        </div>
+
+        <div className="metric-card">
+          <div className="metric-top">
+            <p>Application Storage</p>
+            <span className="metric-icon">▥</span>
+          </div>
+          <h2>
+            {storageStats
+              ? `${storageStats.application_storage_mb.toFixed(2)} MB`
+              : "Loading..."}
+          </h2>
+          <span className="metric-positive">
+            <p>Total files stored in /data</p>
+          </span>
+        </div>
+
+        <div className="metric-card">
+          <div className="metric-top">
+            <p>Available Disk Space</p>
+            <span className="metric-icon">▦</span>
+          </div>
+          <h2>
+            {storageStats
+              ? `${(storageStats.storage_free_bytes / 1024 ** 3).toFixed(1)} GB`
+              : "Loading..."}
+          </h2>
+          <span className="metric-positive">
+            <p>
+              {storageStats
+                ? `${storageStats.storage_used_percent}% filesystem used`
+                : "Fetching storage statistics"}
+            </p>
           </span>
         </div>
       </section>
@@ -266,10 +403,29 @@ function Dashboard() {
           </div>
 
           <div className="health-item">
-            <span className="health-indicator warning"></span>
-            <span>Monitoring</span>
-            <strong>{error ? "Error" : loading ? "..." : "Active"}</strong>
+            <span
+              className={`health-indicator ${
+                health?.status === "healthy" ? "online" : "offline"
+              }`}
+            ></span>
+            <span>Backend Health</span>
+            <strong>{health?.status || "Checking..."}</strong>
           </div>
+
+          {health?.components &&
+            Object.entries(health.components).map(([component, status]) => (
+              <div className="health-item" key={component}>
+                <span
+                  className={`health-indicator ${
+                    status === "healthy" ? "online" : "offline"
+                  }`}
+                ></span>
+
+                <span>{component.toUpperCase()}</span>
+
+                <strong>{status}</strong>
+              </div>
+            ))}
         </div>
       </section>
 

@@ -1,6 +1,7 @@
 
 import docker
 import os
+import shutil
 import logging
 from datetime import datetime, timezone
 
@@ -345,6 +346,54 @@ def collect_monitoring_metrics(db: Session = Depends(get_db)):
     
 @app.get("/infrastructure/database/stats")
 def get_database_stats(db: Session = Depends(get_db)):
+    database_path = "/data/cloudpilot.db"
+    storage_path = "/data"
+
+    try:
+        db.execute(text("SELECT 1"))
+
+        # Database file size
+        database_size_bytes = os.path.getsize(database_path)
+
+        # Total application storage used
+        application_storage_bytes = 0
+
+        for root, dirs, files in os.walk(storage_path):
+            for file in files:
+                file_path = os.path.join(root, file)
+
+                if os.path.isfile(file_path):
+                    application_storage_bytes += os.path.getsize(file_path)
+
+        # Filesystem capacity and available space
+        storage = shutil.disk_usage(storage_path)
+
+        storage_used_percent = round(
+            (storage.used / storage.total) * 100,
+            2,
+        )
+
+        return {
+            "status": "healthy",
+            "database_size_bytes": database_size_bytes,
+            "database_size_mb": round(
+                database_size_bytes / (1024 * 1024), 2
+            ),
+            "application_storage_bytes": application_storage_bytes,
+            "application_storage_mb": round(
+                application_storage_bytes / (1024 * 1024), 2
+            ),
+            "storage_total_bytes": storage.total,
+            "storage_used_bytes": storage.used,
+            "storage_free_bytes": storage.free,
+            "storage_used_percent": storage_used_percent,
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to retrieve storage statistics",
+        )
     database_path = "/data/cloudpilot.db"
 
     try:
