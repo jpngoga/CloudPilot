@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import '../App.css'
 import '../index.css'
 import loginImage from '../assets/loginimage.webp'
+import { API_BASE_URL } from '../lib/api'
 
 function Login() {
   const navigate = useNavigate()
@@ -11,12 +12,39 @@ function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
-const handleSubmit = (event) => {    event.preventDefault()
+const handleSubmit = async (event) => {
+    event.preventDefault()
+    setError('')
+    setLoading(true)
 
-    // Temporary UI demonstration.
-    // Real authentication will be connected later.
-    navigate('/dashboard')
+    try {
+      const response = await fetch(API_BASE_URL + '/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Login failed.')
+      }
+
+      localStorage.removeItem('cloudpilot-token')
+      sessionStorage.removeItem('cloudpilot-token')
+
+      const storage = rememberMe ? localStorage : sessionStorage
+      storage.setItem('cloudpilot-token', data.access_token)
+
+      navigate('/dashboard', { replace: true })
+    } catch (err) {
+      setError(err.message || 'Unable to connect to CloudPilot.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -75,6 +103,7 @@ const handleSubmit = (event) => {    event.preventDefault()
           <p className="form-description">
             Enter your credentials to access your infrastructure dashboard.
           </p>
+          {error && <p role="alert" className="login-error">{error}</p>}
 
           <form onSubmit={handleSubmit}>
             <div className="form-group">
@@ -116,8 +145,8 @@ const handleSubmit = (event) => {    event.preventDefault()
               <a href="#forgot-password">Forgot password?</a>
             </div>
 
-            <button className="login-submit" type="submit">
-              Sign in to CloudPilot
+            <button className="login-submit" type="submit" disabled={loading}>
+              {loading ? 'Signing in...' : 'Sign in to CloudPilot'}
               <span>→</span>
             </button>
           </form>

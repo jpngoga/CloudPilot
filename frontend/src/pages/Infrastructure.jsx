@@ -1,3 +1,4 @@
+import { apiFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import {
   ResponsiveContainer,
@@ -57,7 +58,7 @@ function Infrastructure() {
         setHealthLoading(true);
         setHealthError("");
 
-        const response = await fetch("http://localhost:8000/health");
+        const response = await apiFetch("http://localhost:8000/health");
         const frontendResponse = await fetch(window.location.origin);
         const frontendStatus = frontendResponse.ok ? "healthy" : "unhealthy";
 
@@ -67,7 +68,7 @@ function Infrastructure() {
 
         const data = await response.json();
         try {
-          const metricsResponse = await fetch(
+          const metricsResponse = await apiFetch(
             "http://localhost:8000/infrastructure/api/stats",
           );
 
@@ -82,7 +83,7 @@ function Infrastructure() {
         }
 
         try {
-          const frontendMetricsResponse = await fetch(
+          const frontendMetricsResponse = await apiFetch(
             "http://localhost:8000/infrastructure/frontend/stats",
           );
 
@@ -97,7 +98,7 @@ function Infrastructure() {
         }
 
         try {
-          const dockerMetricsResponse = await fetch(
+          const dockerMetricsResponse = await apiFetch(
             "http://localhost:8000/infrastructure/docker/stats",
           );
 
@@ -112,7 +113,7 @@ function Infrastructure() {
         }
 
         try {
-          const databaseMetricsResponse = await fetch(
+          const databaseMetricsResponse = await apiFetch(
             "http://localhost:8000/infrastructure/database/stats",
           );
 
@@ -160,7 +161,7 @@ function Infrastructure() {
   useEffect(() => {
     const loadHistory = async () => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           "http://localhost:8000/infrastructure/metrics/history?limit=150",
         );
 

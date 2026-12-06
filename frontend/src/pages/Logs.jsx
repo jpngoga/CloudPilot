@@ -1,3 +1,4 @@
+import { apiFetch } from "../lib/api";
 import { useState, useEffect } from "react";
 import "./Logs.css";
 function Logs() {
@@ -11,7 +12,7 @@ function Logs() {
       setLoading(true);
       setError("");
 
-      const response = await fetch("http://localhost:8000/logs");
+      const response = await apiFetch("http://localhost:8000/logs");
 
       if (!response.ok) {
         throw new Error("Failed to fetch system logs");

@@ -1,3 +1,4 @@
+import { apiFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import "./Settings.css";
 
@@ -10,7 +11,7 @@ function Settings() {
   useEffect(() => {
     const loadEnvironment = async () => {
       try {
-        const response = await fetch("http://localhost:8000/environment");
+        const response = await apiFetch("http://localhost:8000/environment");
 
         if (!response.ok) {
           throw new Error("Unable to retrieve environment");

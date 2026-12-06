@@ -1,3 +1,4 @@
+import { apiFetch } from "../lib/api";
 import { useState, useEffect } from "react";
 import "./Dashboard.css";
 function Dashboard() {
@@ -16,7 +17,7 @@ function Dashboard() {
     setError("");
 
     try {
-      const response = await fetch("http://localhost:8000/containers");
+      const response = await apiFetch("http://localhost:8000/containers");
 
       if (!response.ok) {
         throw new Error("Failed to fetch containers");
@@ -33,7 +34,7 @@ function Dashboard() {
 
   const fetchHealth = async () => {
     try {
-      const response = await fetch("http://localhost:8000/health");
+      const response = await apiFetch("http://localhost:8000/health");
 
       if (!response.ok) {
         throw new Error("Failed to fetch health status");
@@ -49,7 +50,7 @@ function Dashboard() {
 
   const fetchApiStats = async () => {
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         "http://localhost:8000/infrastructure/api/stats",
       );
 
@@ -67,7 +68,7 @@ function Dashboard() {
 
   const fetchStorageStats = async () => {
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         "http://localhost:8000/infrastructure/database/stats",
       );
 
@@ -92,7 +93,7 @@ function Dashboard() {
     if (running.length === 0) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `http://localhost:8000/containers/${running[0].id}/stats`,
       );
 

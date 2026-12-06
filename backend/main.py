@@ -5,15 +5,19 @@ import shutil
 import logging
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
-from fastapi import FastAPI, HTTPException, Depends, Query
+from fastapi import FastAPI, HTTPException, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from database import Base, engine, get_db, SessionLocal
 from fastapi.middleware.cors import CORSMiddleware
-from models import Deployment, MonitoringMetric
+from models import Deployment, MonitoringMetric, User
+from fastapi.responses import JSONResponse
+import jwt
+from jwt.exceptions import InvalidTokenError
+from pwdlib import PasswordHash
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -40,6 +44,103 @@ app = FastAPI(
 APP_ENVIRONMENT = os.getenv("CLOUDPILOT_ENV", "Development")
 
 Base.metadata.create_all(bind=engine)
+
+
+password_hash = PasswordHash.recommended()
+JWT_ALGORITHM = "HS256"
+ACCESS_TOKEN_MINUTES = 60
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=256)
+
+
+def create_access_token(email: str) -> str:
+    secret = os.getenv("JWT_SECRET_KEY")
+    if not secret:
+        raise HTTPException(status_code=503, detail="Authentication is not configured")
+    expires = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_MINUTES)
+    return jwt.encode(
+        {"sub": email, "exp": expires},
+        secret,
+        algorithm=JWT_ALGORITHM
+    )
+
+
+@app.middleware("http")
+async def require_authentication(request: Request, call_next):
+    public_paths = {"/", "/health", "/auth/login", "/docs", "/openapi.json", "/redoc"}
+    path = request.url.path
+
+    if path in public_paths or path.startswith(("/docs/", "/redoc/")):
+        return await call_next(request)
+
+    authorization = request.headers.get("Authorization", "")
+    if not authorization.startswith("Bearer "):
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Authentication required"}
+        )
+
+    secret = os.getenv("JWT_SECRET_KEY")
+    if not secret:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Authentication is not configured"}
+        )
+
+    token = authorization.split(" ", 1)[1].strip()
+    try:
+        payload = jwt.decode(token, secret, algorithms=[JWT_ALGORITHM])
+        email = payload.get("sub")
+        if not email:
+            raise InvalidTokenError("Missing subject")
+    except InvalidTokenError:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Invalid or expired token"}
+        )
+
+    request.state.user_email = email
+    return await call_next(request)
+
+
+@app.post("/auth/login")
+def login(credentials: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(
+        User.email == credentials.email.lower().strip()
+    ).first()
+
+    if (
+        not user
+        or not user.is_active
+        or not password_hash.verify(credentials.password, user.hashed_password)
+    ):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    return {
+        "access_token": create_access_token(user.email),
+        "token_type": "bearer",
+        "expires_in": ACCESS_TOKEN_MINUTES * 60
+    }
+
+
+@app.get("/auth/me")
+def get_current_user(request: Request, db: Session = Depends(get_db)):
+    user = db.query(User).filter(
+        User.email == request.state.user_email
+    ).first()
+
+    if not user or not user.is_active:
+        raise HTTPException(status_code=401, detail="User account is unavailable")
+
+    return {
+        "id": user.id,
+        "email": user.email,
+        "is_active": user.is_active
+    }
+
 
 class DeploymentCreate(BaseModel):
     project_name: str = Field(min_length=2, max_length=100)
@@ -808,7 +909,7 @@ app.add_middleware(
     allow_origins=["*"],
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 @app.get("/deployments")

@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 function Sidebar({ isOpen, onClose }) {
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    localStorage.removeItem("cloudpilot-token");
+    sessionStorage.removeItem("cloudpilot-token");
+    onClose?.();
+    navigate("/login", { replace: true });
+  };
   const [workspaceName, setWorkspaceName] = useState(() => {
     try {
       const settings = JSON.parse(
@@ -84,6 +92,14 @@ function Sidebar({ isOpen, onClose }) {
         <NavLink to="/settings" className="navigation-item" onClick={onClose}>
           Settings
         </NavLink>
+        <button
+          type="button"
+          className="navigation-item logout-navigation-item"
+          onClick={handleLogout}
+        >
+          <span className="logout-icon" aria-hidden="true">↪</span>
+          <span>Logout</span>
+        </button>
       </nav>
     </aside>
   );

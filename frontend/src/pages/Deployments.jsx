@@ -1,3 +1,4 @@
+import { apiFetch } from "../lib/api";
 import { useState, useEffect } from "react";
 import "./Deployments.css";
 
@@ -29,7 +30,7 @@ function Deployments() {
         setLoading(true);
         setError("");
 
-        const response = await fetch("http://localhost:8000/deployments");
+        const response = await apiFetch("http://localhost:8000/deployments");
 
         if (!response.ok) {
           throw new Error("Failed to fetch deployments");
@@ -77,7 +78,7 @@ function Deployments() {
       setRedeploying(true);
       setRedeployMessage("");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `http://localhost:8000/deployments/${selectedDeployment.id}/redeploy`,
         {
           method: "POST",
@@ -145,7 +146,7 @@ function Deployments() {
       setCreatingDeployment(true);
       setCreateMessage("");
 
-      const response = await fetch("http://localhost:8000/deployments", {
+      const response = await apiFetch("http://localhost:8000/deployments", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -177,7 +178,7 @@ function Deployments() {
         container_name: "",
       });
 
-      const historyResponse = await fetch("http://localhost:8000/deployments");
+      const historyResponse = await apiFetch("http://localhost:8000/deployments");
 
       if (!historyResponse.ok) {
         throw new Error("Deployment created, but history refresh failed");

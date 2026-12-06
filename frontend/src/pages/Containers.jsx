@@ -1,3 +1,4 @@
+import { apiFetch } from "../lib/api";
 import { useState, useEffect } from "react";
 import "./Containers.css";
 
@@ -15,7 +16,7 @@ function Containers() {
       setLoading(true);
       setError("");
 
-      const response = await fetch("http://localhost:8000/containers");
+      const response = await apiFetch("http://localhost:8000/containers");
 
       if (!response.ok) {
         throw new Error("Failed to fetch containers");
@@ -44,7 +45,7 @@ function Containers() {
   };
   const fetchContainerStats = async (containerId) => {
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `http://localhost:8000/containers/${containerId}/stats`,
       );
 
@@ -103,7 +104,7 @@ function Containers() {
       setActionLoading(true);
       setError("");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `http://localhost:8000/containers/${containerId}/${action}`,
         {
           method: "POST",
