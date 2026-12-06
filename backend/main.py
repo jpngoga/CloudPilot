@@ -3,20 +3,37 @@ import docker
 import os
 import shutil
 import logging
+import asyncio
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from database import Base, engine, get_db
+from database import Base, engine, get_db, SessionLocal
 from fastapi.middleware.cors import CORSMiddleware
 from models import Deployment, MonitoringMetric
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    monitoring_task = asyncio.create_task(monitoring_loop())
+
+    try:
+        yield
+    finally:
+        monitoring_task.cancel()
+
+        try:
+            await monitoring_task
+        except asyncio.CancelledError:
+            pass
 app = FastAPI(
     title="CloudPilot API",
     description="Backend API for managing Docker containers",
     version="1.0.0",
+    lifespan=lifespan,
+
     
 )
 
@@ -280,7 +297,8 @@ def get_docker_stats():
             status_code=503,
             detail="Unable to retrieve Docker resource statistics",
         )
-@app.post("/infrastructure/metrics/collect")
+
+
 
 @app.get("/infrastructure/metrics/history")
 def get_monitoring_history(
@@ -311,8 +329,9 @@ def get_monitoring_history(
         }
         for metric in reversed(metrics)
     ]
-def collect_monitoring_metrics(db: Session = Depends(get_db)):
 
+
+def save_monitoring_metrics(db: Session):
     components = [
         ("CloudPilot API", get_api_container_stats),
         ("Frontend", get_frontend_container_stats),
@@ -335,7 +354,10 @@ def collect_monitoring_metrics(db: Session = Depends(get_db)):
             recorded += 1
 
         except HTTPException:
-            continue
+            logging.exception(
+                "Failed to collect metrics for %s",
+                component,
+            )
 
     db.commit()
 
@@ -343,6 +365,32 @@ def collect_monitoring_metrics(db: Session = Depends(get_db)):
         "message": "Monitoring metrics collected",
         "recorded": recorded,
     }
+
+
+def collect_background_metrics():
+    db = SessionLocal()
+
+    try:
+        result = save_monitoring_metrics(db)
+        logging.info("%s", result)
+
+    except Exception:
+        db.rollback()
+        logging.exception("Background monitoring collection failed")
+
+    finally:
+        db.close()
+
+
+async def monitoring_loop():
+    while True:
+        await asyncio.to_thread(collect_background_metrics)
+        await asyncio.sleep(30)
+
+
+@app.post("/infrastructure/metrics/collect")
+def collect_monitoring_metrics(db: Session = Depends(get_db)):
+    return save_monitoring_metrics(db)
     
 @app.get("/infrastructure/database/stats")
 def get_database_stats(db: Session = Depends(get_db)):

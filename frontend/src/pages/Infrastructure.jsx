@@ -158,12 +158,8 @@ function Infrastructure() {
   }, []);
 
   useEffect(() => {
-    const collectAndLoadHistory = async () => {
+    const loadHistory = async () => {
       try {
-        await fetch("http://localhost:8000/infrastructure/metrics/collect", {
-          method: "POST",
-        });
-
         const response = await fetch(
           "http://localhost:8000/infrastructure/metrics/history?limit=150",
         );
@@ -179,9 +175,9 @@ function Infrastructure() {
       }
     };
 
-    collectAndLoadHistory();
+    loadHistory();
 
-    const interval = setInterval(collectAndLoadHistory, 30000);
+    const interval = setInterval(loadHistory, 30000);
 
     return () => clearInterval(interval);
   }, []);
@@ -220,25 +216,27 @@ function Infrastructure() {
 
   const chartData = Object.values(
     history.reduce((groups, metric) => {
-      const time = new Date(metric.recorded_at).toLocaleTimeString();
+      const timestamp = new Date(metric.recorded_at);
+      const key = timestamp.toISOString().slice(0, 19);
+      const time = timestamp.toLocaleString();
 
-      if (!groups[time]) {
-        groups[time] = { time };
+      if (!groups[key]) {
+        groups[key] = { time };
       }
 
       if (metric.component === "CloudPilot API") {
-        groups[time].apiCpu = metric.cpu_percent;
-        groups[time].apiMemory = metric.memory_percent;
+        groups[key].apiCpu = metric.cpu_percent;
+        groups[key].apiMemory = metric.memory_percent;
       }
 
       if (metric.component === "Frontend") {
-        groups[time].frontendCpu = metric.cpu_percent;
-        groups[time].frontendMemory = metric.memory_percent;
+        groups[key].frontendCpu = metric.cpu_percent;
+        groups[key].frontendMemory = metric.memory_percent;
       }
 
       if (metric.component === "Docker") {
-        groups[time].dockerCpu = metric.cpu_percent;
-        groups[time].dockerMemory = metric.memory_percent;
+        groups[key].dockerCpu = metric.cpu_percent;
+        groups[key].dockerMemory = metric.memory_percent;
       }
 
       return groups;
