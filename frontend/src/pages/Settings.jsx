@@ -1,9 +1,43 @@
-import { apiFetch } from "../lib/api";
+import { API_BASE_URL, apiFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import "./Settings.css";
 
 function Settings() {
   const [activeSection, setActiveSection] = useState("general");
+
+  useEffect(() => {
+    const loadCurrentUser = async () => {
+      try {
+        const response = await apiFetch(`${API_BASE_URL}/auth/me`);
+
+        if (!response.ok) {
+          throw new Error("Unable to load current user");
+        }
+
+        const data = await response.json();
+        setCurrentUser(data);
+      } catch (error) {
+        setCurrentUser(null);
+        console.error("Error loading current user:", error);
+      }
+    };
+
+    loadCurrentUser();
+  }, []);
+
+  const [currentUser, setCurrentUser] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [userError, setUserError] = useState("");
+  const [userMessage, setUserMessage] = useState("");
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  const [newUser, setNewUser] = useState({
+    full_name: "",
+    email: "",
+    password: "",
+    role: "user",
+  });
   const [backendEnvironment, setBackendEnvironment] = useState("");
   const [environmentLoading, setEnvironmentLoading] = useState(true);
   const [environmentError, setEnvironmentError] = useState("");
@@ -11,7 +45,7 @@ function Settings() {
   useEffect(() => {
     const loadEnvironment = async () => {
       try {
-        const response = await apiFetch("http://localhost:8000/environment");
+        const response = await apiFetch(`${API_BASE_URL}/environment`);
 
         if (!response.ok) {
           throw new Error("Unable to retrieve environment");
@@ -28,6 +62,36 @@ function Settings() {
 
     loadEnvironment();
   }, []);
+
+  useEffect(() => {
+    if (activeSection !== "users" || currentUser?.role !== "admin") {
+      return;
+    }
+
+    const loadUsers = async () => {
+      setUsersLoading(true);
+      setUserError("");
+
+      try {
+        const response = await apiFetch(`${API_BASE_URL}/users`);
+
+        if (!response.ok) {
+          const data = await response.json();
+          throw new Error(data.detail || "Unable to load user accounts");
+        }
+
+        const data = await response.json();
+        setUsers(data);
+      } catch (error) {
+        setUserError(error.message || "Unable to load user accounts");
+      } finally {
+        setUsersLoading(false);
+      }
+    };
+
+    loadUsers();
+  }, [activeSection, currentUser]);
+
   const [settings, setSettings] = useState(() => {
     const defaults = {
       workspaceName: "CloudPilot",
@@ -53,6 +117,77 @@ function Settings() {
 
   const [saved, setSaved] = useState(false);
 
+  const handleCreateUser = async (event) => {
+    event.preventDefault();
+    setUserError("");
+    setUserMessage("");
+    setCreatingUser(true);
+
+    try {
+      const response = await apiFetch(`${API_BASE_URL}/users`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newUser),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to create user");
+      }
+
+      setUserMessage(`Account created successfully for ${data.email}.`);
+      setNewUser({
+        full_name: "",
+        email: "",
+        password: "",
+        role: "user",
+      });
+
+      const usersResponse = await apiFetch(`${API_BASE_URL}/users`);
+
+      if (usersResponse.ok) {
+        setUsers(await usersResponse.json());
+      }
+    } catch (error) {
+      setUserError(error.message || "Unable to create user");
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const handleUserUpdate = async (userId, endpoint, payload) => {
+    setUserError("");
+    setUserMessage("");
+
+    try {
+      const response = await apiFetch(
+        `${API_BASE_URL}/users/${userId}/${endpoint}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to update user");
+      }
+
+      setUserMessage("User account updated successfully.");
+
+      const usersResponse = await apiFetch(`${API_BASE_URL}/users`);
+
+      if (usersResponse.ok) {
+        setUsers(await usersResponse.json());
+      }
+    } catch (error) {
+      setUserError(error.message || "Unable to update user");
+    }
+  };
+
   const updateSetting = (key, value) => {
     setSettings((previous) => ({
       ...previous,
@@ -75,6 +210,9 @@ function Settings() {
     { id: "notifications", icon: "♢", label: "Notifications" },
     { id: "infrastructure", icon: "▦", label: "Infrastructure" },
     { id: "appearance", icon: "◐", label: "Appearance" },
+    ...(currentUser?.role === "admin"
+      ? [{ id: "users", icon: "♙", label: "User Management" }]
+      : []),
   ];
 
   return (
@@ -386,6 +524,179 @@ function Settings() {
               </section>
             </>
           )}
+          {activeSection === "users" && currentUser?.role === "admin" && (
+            <>
+              <div className="settings-content-header">
+                <h2>User Management</h2>
+                <p>Create accounts and manage access to your CloudPilot workspace.</p>
+              </div>
+
+              {userError && (
+                <div className="user-feedback user-feedback-error">{userError}</div>
+              )}
+
+              {userMessage && (
+                <div className="user-feedback user-feedback-success">{userMessage}</div>
+              )}
+
+              <section className="settings-section">
+                <h3>Create Account</h3>
+                <p className="settings-section-description">
+                  New passwords must contain at least 12 characters.
+                </p>
+
+                <form onSubmit={handleCreateUser}>
+                  <div className="settings-form-grid">
+                    <div className="settings-field">
+                      <label htmlFor="newUserFullName">Full Name</label>
+                      <input
+                        id="newUserFullName"
+                        required
+                        minLength={2}
+                        maxLength={150}
+                        value={newUser.full_name}
+                        onChange={(event) =>
+                          setNewUser((previous) => ({
+                            ...previous,
+                            full_name: event.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+
+                    <div className="settings-field">
+                      <label htmlFor="newUserEmail">Email Address</label>
+                      <input
+                        id="newUserEmail"
+                        type="email"
+                        required
+                        value={newUser.email}
+                        onChange={(event) =>
+                          setNewUser((previous) => ({
+                            ...previous,
+                            email: event.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+
+                    <div className="settings-field">
+                      <label htmlFor="newUserPassword">Temporary Password</label>
+                      <input
+                        id="newUserPassword"
+                        type="password"
+                        required
+                        minLength={12}
+                        maxLength={256}
+                        value={newUser.password}
+                        onChange={(event) =>
+                          setNewUser((previous) => ({
+                            ...previous,
+                            password: event.target.value,
+                          }))
+                        }
+                      />
+                      <small>Minimum 12 characters.</small>
+                    </div>
+
+                    <div className="settings-field">
+                      <label htmlFor="newUserRole">Account Role</label>
+                      <select
+                        id="newUserRole"
+                        value={newUser.role}
+                        onChange={(event) =>
+                          setNewUser((previous) => ({
+                            ...previous,
+                            role: event.target.value,
+                          }))
+                        }
+                      >
+                        <option value="user">User</option>
+                        <option value="admin">Administrator</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="settings-actions">
+                    <button
+                      className="settings-btn settings-btn-primary"
+                      type="submit"
+                      disabled={creatingUser}
+                    >
+                      {creatingUser ? "Creating Account..." : "Create Account"}
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section className="settings-section">
+                <h3>Existing Accounts</h3>
+                <p className="settings-section-description">
+                  Review account roles and active status.
+                </p>
+
+                {usersLoading ? (
+                  <p>Loading accounts...</p>
+                ) : users.length === 0 ? (
+                  <p>No user accounts found.</p>
+                ) : (
+                  <div className="user-management-list">
+                    {users.map((user) => (
+                      <div className="user-management-card" key={user.id}>
+                        <div className="user-management-details">
+                          <h4>
+                            {user.full_name || user.email}
+                            {user.id === currentUser.id && " (You)"}
+                          </h4>
+                          <p>{user.email}</p>
+                          <span
+                            className={`user-status ${
+                              user.is_active ? "user-status-active" : "user-status-inactive"
+                            }`}
+                          >
+                            {user.is_active ? "Active" : "Inactive"}
+                          </span>
+                        </div>
+
+                        <div className="user-management-controls">
+                          <div className="settings-field">
+                            <label htmlFor={`user-role-${user.id}`}>Role</label>
+                            <select
+                              id={`user-role-${user.id}`}
+                              value={user.role}
+                              disabled={user.id === currentUser.id}
+                              onChange={(event) =>
+                                handleUserUpdate(user.id, "role", {
+                                  role: event.target.value,
+                                })
+                              }
+                            >
+                              <option value="user">User</option>
+                              <option value="admin">Administrator</option>
+                            </select>
+                          </div>
+
+                          <button
+                            className="settings-btn"
+                            type="button"
+                            disabled={user.id === currentUser.id}
+                            onClick={() =>
+                              handleUserUpdate(user.id, "status", {
+                                is_active: !user.is_active,
+                              })
+                            }
+                          >
+                            {user.is_active ? "Deactivate" : "Activate"}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
           {activeSection === "appearance" && (
             <>
               <div className="settings-content-header">

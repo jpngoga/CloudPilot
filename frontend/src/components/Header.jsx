@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { API_BASE_URL, apiFetch } from "../lib/api";
 function Header({ onMenuClick }) {
   const [adminName, setAdminName] = useState("Administrator");
   const [adminEmail, setAdminEmail] = useState("");
@@ -19,29 +20,29 @@ function Header({ onMenuClick }) {
   ).length;
 
   useEffect(() => {
-    const updateProfile = () => {
+    const loadCurrentUser = async () => {
       try {
-        const settings = JSON.parse(
-          localStorage.getItem("cloudpilot-settings") || "{}",
-        );
+        const response = await apiFetch(`${API_BASE_URL}/auth/me`);
 
-        setAdminName(settings.adminName || "Administrator");
-        setAdminEmail(settings.email || "");
-      } catch {
-        setAdminName("Administrator");
+        if (!response.ok) {
+          throw new Error("Unable to retrieve logged-in user");
+        }
+
+        const user = await response.json();
+        const email = user.email || "";
+
+        setAdminEmail(email);
+        setAdminName(
+          user.name || user.full_name || email.split("@")[0] || "User",
+        );
+      } catch (error) {
+        console.error("Unable to load current user:", error);
+        setAdminName("User");
         setAdminEmail("");
       }
     };
 
-    updateProfile();
-
-    window.addEventListener("cloudpilot-settings-updated", updateProfile);
-    window.addEventListener("storage", updateProfile);
-
-    return () => {
-      window.removeEventListener("cloudpilot-settings-updated", updateProfile);
-      window.removeEventListener("storage", updateProfile);
-    };
+    loadCurrentUser();
   }, []);
 
   useEffect(() => {

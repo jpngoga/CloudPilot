@@ -10,6 +10,7 @@ from datetime import datetime, timezone, timedelta
 from fastapi import FastAPI, HTTPException, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from database import Base, engine, get_db, SessionLocal
 from fastapi.middleware.cors import CORSMiddleware
@@ -54,6 +55,35 @@ ACCESS_TOKEN_MINUTES = 60
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
+
+class UserCreateRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=150)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=256)
+    role: str = "user"
+
+
+class UserRoleRequest(BaseModel):
+    role: str
+
+
+class UserStatusRequest(BaseModel):
+    is_active: bool
+
+
+def require_admin(request: Request, db: Session):
+    user = db.query(User).filter(
+        User.email == request.state.user_email
+    ).first()
+
+    if not user or not user.is_active:
+        raise HTTPException(status_code=401, detail="Account unavailable")
+
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access required")
+
+    return user
+
 
 
 def create_access_token(email: str) -> str:
@@ -102,6 +132,24 @@ async def require_authentication(request: Request, call_next):
             content={"detail": "Invalid or expired token"}
         )
 
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.email == email).first()
+
+        if not user or not user.is_active:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Account is inactive or unavailable"}
+            )
+
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Unable to verify account status"}
+        )
+    finally:
+        db.close()
+
     request.state.user_email = email
     return await call_next(request)
 
@@ -138,8 +186,150 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
     return {
         "id": user.id,
         "email": user.email,
+        "full_name": user.full_name,
+        "role": user.role,
         "is_active": user.is_active
     }
+
+
+
+
+@app.get("/users")
+def list_users(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+
+    users = db.query(User).order_by(User.id).all()
+
+    return [
+        {
+            "id": user.id,
+            "full_name": user.full_name,
+            "email": user.email,
+            "role": user.role,
+            "is_active": user.is_active,
+            "created_at": user.created_at
+        }
+        for user in users
+    ]
+
+
+@app.post("/users", status_code=201)
+def create_user(
+    data: UserCreateRequest,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    require_admin(request, db)
+
+    full_name = data.full_name.strip()
+    email = data.email.lower().strip()
+    role = data.role.strip().lower()
+
+    if len(full_name) < 2 or "@" not in email:
+        raise HTTPException(status_code=400, detail="Invalid name or email")
+
+    if role not in ("admin", "user"):
+        raise HTTPException(status_code=400, detail="Invalid role")
+
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=409, detail="Email already registered")
+
+    user = User(
+        full_name=full_name,
+        email=email,
+        hashed_password=password_hash.hash(data.password),
+        role=role,
+        is_active=True
+    )
+
+    db.add(user)
+
+    try:
+        db.commit()
+        db.refresh(user)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Email already registered")
+
+    return {
+        "id": user.id,
+        "full_name": user.full_name,
+        "email": user.email,
+        "role": user.role,
+        "is_active": user.is_active
+    }
+
+
+@app.patch("/users/{user_id}/status")
+def update_user_status(
+    user_id: int,
+    data: UserStatusRequest,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    admin = require_admin(request, db)
+
+    user = db.query(User).filter(User.id == user_id).first()
+
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user.id == admin.id and not data.is_active:
+        raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
+
+    if not data.is_active and user.role == "admin" and user.is_active:
+        active_admins = db.query(User).filter(
+            User.role == "admin",
+            User.is_active == True
+        ).count()
+
+        if active_admins <= 1:
+            raise HTTPException(status_code=400, detail="Cannot deactivate the last administrator")
+
+    user.is_active = data.is_active
+    db.commit()
+
+    return {"message": "Account status updated", "is_active": user.is_active}
+
+
+@app.patch("/users/{user_id}/role")
+def update_user_role(
+    user_id: int,
+    data: UserRoleRequest,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    admin = require_admin(request, db)
+
+    role = data.role.strip().lower()
+
+    if role not in ("admin", "user"):
+        raise HTTPException(status_code=400, detail="Invalid role")
+
+    user = db.query(User).filter(User.id == user_id).first()
+
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user.id == admin.id and role != "admin":
+        raise HTTPException(
+            status_code=400,
+            detail="You cannot remove your own administrator role"
+        )
+
+    if user.role == "admin" and role == "user" and user.is_active:
+        active_admins = db.query(User).filter(
+            User.role == "admin",
+            User.is_active == True
+        ).count()
+
+        if active_admins <= 1:
+            raise HTTPException(status_code=400, detail="Cannot demote the last administrator")
+
+    user.role = role
+    db.commit()
+
+    return {"message": "Account role updated", "role": user.role}
 
 
 class DeploymentCreate(BaseModel):
