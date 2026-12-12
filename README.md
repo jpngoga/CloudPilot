@@ -1,80 +1,84 @@
 # CloudPilot
 
-**Full-Stack Infrastructure Monitoring and Container Deployment Platform**
+**Infrastructure monitoring, Docker container management, and deployment operations in one dashboard.**
 
-CloudPilot is a full-stack infrastructure monitoring and deployment management platform built with React, FastAPI, Docker, and SQLite. It provides a centralized interface for monitoring application infrastructure, tracking resource usage, viewing historical metrics, and managing containerized deployments.
+CloudPilot is a full-stack infrastructure management platform built with React, FastAPI, Docker, and SQLite. It provides a centralized interface for monitoring application health and resource usage, reviewing historical metrics, managing containers, and tracking deployments.
 
-## Key Features
+## Features
 
-### Infrastructure Monitoring
-- Monitor the health of the CloudPilot API, frontend, Docker Engine, and database.
-- Track CPU and memory resource utilization.
-- Collect monitoring metrics independently of the frontend.
-- Automatically collect metrics every 30 seconds through a backend background task.
-- Persist historical monitoring data in SQLite.
-- Display historical CPU and memory metrics through interactive charts.
-- Monitor database storage and available filesystem capacity.
+### Infrastructure monitoring
+- Monitor the health of the API, frontend, Docker Engine, and database.
+- Collect CPU and memory metrics for monitored containers.
+- Run background metric collection every 30 seconds without requiring the dashboard to remain open.
+- Persist historical monitoring metrics in SQLite.
+- Display historical resource usage through dashboard charts.
+- View database storage and filesystem capacity information.
 
-### Docker Container Management
-- Retrieve container information and resource statistics.
+### Docker container management
+- List and inspect Docker containers.
+- View container status and resource statistics.
 - Start, stop, and restart managed containers.
-- Monitor container status.
-- View resource utilization for running containers.
 
-### Deployment Management
+### Deployment management
 - Create and track deployment records.
-- Monitor deployment status.
-- Manage containerized application deployments.
+- Review deployment status and associated container information.
 
-### Dashboard and Notifications
-- Centralized infrastructure dashboard.
-- Infrastructure health indicators.
-- Monitoring alerts and notification settings.
-- Historical monitoring visualizations.
+### Authentication and user administration
+- Authenticate users with email and password.
+- Protect API routes with signed bearer access tokens.
+- Hash passwords before storing them.
+- Support administrator and standard-user roles.
+- Allow administrators to manage users, roles, and account activation status.
 
-## Technology Stack
+### Dashboard
+- View infrastructure health indicators and resource metrics.
+- Review historical monitoring data.
+- Access deployment and container management features.
+- Configure notification settings.
+
+## Technology stack
 
 | Layer | Technologies |
 |---|---|
-| Frontend | React, JavaScript, Vite, React Router |
+| Frontend | React 19, JavaScript, Vite, React Router |
 | Charts | Recharts |
 | Backend | Python 3.13, FastAPI, Uvicorn |
+| Authentication | JWT, PyJWT, pwdlib |
 | Database | SQLite, SQLAlchemy |
 | Containerization | Docker, Docker Engine API |
 | CI/CD | GitHub Actions |
-| Container Registry | GitHub Container Registry (GHCR) |
-| Version Control | Git, GitHub |
+| Container registry | GitHub Container Registry (GHCR) |
+| Version control | Git, GitHub |
 
 ## Architecture
 
 CloudPilot uses a frontend/backend architecture:
 
-1. **React frontend:** Provides the dashboard, infrastructure monitoring interface, deployment management, and charts.
-2. **FastAPI backend:** Exposes REST API endpoints and manages monitoring, deployment records, and Docker operations.
-3. **Background monitoring service:** Collects infrastructure metrics every 30 seconds independently of browser activity.
-4. **SQLite database:** Persists monitoring history and deployment records.
-5. **Docker Engine:** Provides container execution and resource information.
-6. **GitHub Actions:** Runs automated backend tests, frontend builds, and Docker image publishing.
+1. **React frontend** — dashboard, authentication screens, infrastructure views, charts, and management interfaces.
+2. **FastAPI backend** — REST API for authentication, user administration, monitoring, deployments, and Docker operations.
+3. **Background monitoring task** — collects infrastructure metrics every 30 seconds while the API process is running.
+4. **SQLite database** — stores user, deployment, and monitoring data.
+5. **Docker Engine** — supplies container lifecycle operations and resource statistics.
+6. **GitHub Actions** — runs backend tests and frontend builds, then publishes Docker images to GHCR on successful pushes to `main`.
 
-## Background Monitoring Workflow
+### Monitoring workflow
 
-CloudPilot does not depend on the dashboard being open to collect metrics.
+- The FastAPI application starts its monitoring task during application startup.
+- The task collects metrics at 30-second intervals.
+- Collected metrics are stored in SQLite.
+- The frontend requests monitoring history from the API.
+- The monitoring task is cancelled during application shutdown.
 
-- The FastAPI application starts a background monitoring task during application startup.
-- The task collects API, frontend, and Docker metrics every 30 seconds.
-- Metrics are saved to SQLite.
-- The frontend retrieves historical metrics through the monitoring history endpoint.
-- The background task is cancelled during application shutdown.
+The dashboard does not need to remain open for metric collection; the backend process must be running.
 
-## Getting Started
+## Getting started
 
 ### Prerequisites
 
-- Python 3.13
-- Node.js 22
-- npm
-- Docker Desktop or a compatible Docker Engine
 - Git
+- Python 3.13
+- Node.js 22 and npm
+- Docker Desktop or another compatible Docker Engine
 
 ### 1. Clone the repository
 
@@ -83,7 +87,7 @@ git clone https://github.com/jpngoga/CloudPilot.git
 cd CloudPilot
 ```
 
-### 2. Start the backend
+### 2. Run the backend locally
 
 ```bash
 cd backend
@@ -92,81 +96,101 @@ python3 -m venv .venv
 source .venv/bin/activate
 
 pip install -r requirements.txt
-
 uvicorn main:app --reload
 ```
 
-The API will be available at:
+The API is available at:
 
-- API: http://localhost:8000
+- API root: http://localhost:8000
 - Interactive API documentation: http://localhost:8000/docs
 - Health check: http://localhost:8000/health
 
-The default local database is SQLite. Docker statistics and container-management functionality require access to a running Docker Engine.
+Configure the required environment variables before using authenticated endpoints. In particular, set a strong, private `JWT_SECRET_KEY`. Do not commit secrets or production credentials.
 
-### 3. Start the frontend
+### 3. Run the frontend locally
 
-Open a second terminal:
+Open a second terminal from the repository root:
 
 ```bash
-cd CloudPilot/frontend
+cd frontend
 
 npm ci
 npm run dev
 ```
 
-Open:
+Open the local Vite URL shown in the terminal (normally http://localhost:5173).
 
-http://localhost:5173
+### 4. Build the Docker images
 
-### 4. Build Docker images
-
-From the project root:
+From the repository root:
 
 ```bash
 docker build -t cloudpilot-backend ./backend
 docker build -t cloudpilot-frontend ./frontend
 ```
 
-The backend container requires a persistent database volume and access to the Docker Engine socket. Configure these according to your operating system and Docker environment.
+The backend image listens on port `8000`; the frontend image serves the built application through Nginx on port `80`.
 
-## Monitoring API Endpoints
+For Docker-based operation, configure persistent storage for the SQLite database and provide the backend with the Docker Engine access it needs for container monitoring and management. Supply secrets through your deployment environment rather than placing them in the image or source control.
+
+## API endpoints
+
+The following endpoints are useful starting points. Authenticated routes require a valid bearer token unless noted.
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/health` | Application health check |
-| GET | `/infrastructure/api/stats` | API resource statistics |
-| GET | `/infrastructure/frontend/stats` | Frontend resource statistics |
+| GET | `/health` | Public application, Docker, and database health check |
+| POST | `/auth/login` | Authenticate and obtain an access token |
+| GET | `/auth/me` | Return the authenticated user's profile |
+| GET | `/users` | List users (administrator access) |
+| POST | `/users` | Create a user (administrator access) |
+| PATCH | `/users/{user_id}/role` | Update a user's role (administrator access) |
+| PATCH | `/users/{user_id}/status` | Activate or deactivate a user (administrator access) |
+| GET | `/infrastructure/api/stats` | API container resource statistics |
+| GET | `/infrastructure/frontend/stats` | Frontend container resource statistics |
 | GET | `/infrastructure/docker/stats` | Docker resource statistics |
 | GET | `/infrastructure/database/stats` | Database and storage statistics |
 | POST | `/infrastructure/metrics/collect` | Manually trigger metric collection |
 | GET | `/infrastructure/metrics/history` | Retrieve historical monitoring data |
 
-## CI/CD Pipeline
+See the interactive API documentation at `/docs` for the complete request and response schemas.
 
-CloudPilot uses GitHub Actions through `.github/workflows/ci.yml`.
+## CI/CD pipeline
 
-The pipeline runs on pushes and pull requests targeting `main`.
+The GitHub Actions workflow at `.github/workflows/ci.yml` runs for pushes and pull requests targeting `main`.
 
-### Backend Tests
+### Backend test job
 - Sets up Python 3.13.
 - Installs backend dependencies.
-- Executes automated tests using pytest.
+- Runs the backend test suite with pytest.
 
-### Frontend Build
+### Frontend build job
 - Sets up Node.js 22.
-- Installs dependencies using `npm ci`.
+- Installs frontend dependencies with `npm ci`.
 - Builds the React application.
 
-### Docker Image Publishing
-On pushes to `main`, after both test and build jobs pass:
-
-- Builds the backend Docker image.
-- Builds the frontend Docker image.
+### Docker image publishing
+On pushes to `main`, after the backend tests and frontend build pass, the workflow:
+- Builds the backend and frontend Docker images.
 - Publishes both images to GitHub Container Registry.
-- Creates `latest` and commit-SHA image tags.
+- Tags images with `latest` and the commit SHA.
 
-**Note:** The current pipeline automates testing, building, and image publishing. It does not yet deploy automatically to a remote production server.
+**The current workflow builds, tests, and publishes images. It does not automatically deploy the application to a remote production server.**
+
+## Backup and recovery
+
+A separate, operator-managed backup workflow has been configured and tested for the CloudPilot SQLite database:
+
+- Creates a consistent SQLite database backup from the running backend's data volume.
+- Verifies the database integrity before encryption.
+- Encrypts the backup locally with [age](https://age-encryption.org/).
+- Uploads the encrypted file to a private Amazon S3 bucket using the AWS CLI.
+- Verifies the uploaded S3 object.
+- Supports downloading, decrypting, and restoring a backup.
+
+The production restore test completed successfully, including SQLite integrity verification.
+
+**Important:** This backup automation is configured on the operator's Mac and is not installed automatically by cloning this repository. Its script, AWS credentials, and age private identity are kept outside the repository. Never commit database backups, encryption identities, AWS credentials, access keys, or other secrets. The scheduled Mac backup requires the Mac, the user session, and Docker Desktop to be available at the scheduled time.
 
 ## Testing
 
@@ -176,40 +200,40 @@ Run backend tests from the backend directory:
 python -m pytest -v
 ```
 
-Build the frontend:
+Build the frontend from the frontend directory:
 
 ```bash
-cd frontend
+npm ci
 npm run build
 ```
 
-## Current Project Status
+## Project status
 
-Implemented:
-- Full-stack React and FastAPI application.
-- Docker container monitoring and management.
+Implemented capabilities include:
+- React and FastAPI application.
+- User authentication and role-based administrator functions.
+- Docker container monitoring and lifecycle management.
 - Infrastructure health monitoring.
-- Independent background metric collection.
+- Background metric collection and SQLite persistence.
 - Historical CPU and memory monitoring.
-- SQLite metric persistence.
 - Infrastructure dashboard and charts.
-- Deployment management.
-- GitHub Actions CI pipeline.
-- Automated Docker image publishing to GHCR.
+- Deployment record management.
+- Docker health checks.
+- GitHub Actions testing, build, and GHCR image publishing.
+- Tested encrypted offsite database backup and restore workflow (operator-managed).
 
-## Future Improvements
+## Future improvements
 
-- Remote production deployment automation.
-- Authentication and role-based access control.
-- More advanced infrastructure alerting.
+- Automated deployment to a remote production environment.
+- More advanced alerting and notification delivery.
 - Expanded monitoring and observability.
-- Production database and deployment hardening.
+- Further production deployment hardening.
 - AI-assisted infrastructure analysis.
 
 ## Repository
 
-GitHub: https://github.com/jpngoga/CloudPilot
+[GitHub: jpngoga/CloudPilot](https://github.com/jpngoga/CloudPilot)
 
 ---
 
-**CloudPilot — Infrastructure visibility, container management, and automated delivery.**
+**CloudPilot — Infrastructure visibility, container management, and reliable operations.**
