@@ -4,6 +4,50 @@
 
 CloudPilot is a full-stack infrastructure management platform built with React, FastAPI, Docker, and SQLite. It provides a centralized interface for monitoring application health and resource usage, reviewing historical metrics, managing containers, and tracking deployments.
 
+## Application screenshots
+
+The screenshots below show the main areas of the CloudPilot application. They are stored in the repository root so they render directly on GitHub.
+
+### Dashboard overview
+
+![CloudPilot dashboard overview](cloutdpilot-overview.png)
+
+### Infrastructure monitoring
+
+View the health and resource status of the application infrastructure.
+
+![CloudPilot infrastructure page](CloudPilot-Infrastructure.png)
+
+### Docker containers
+
+Inspect containers, review their status and resource usage, and access container lifecycle controls.
+
+![CloudPilot containers page](CloudPilot-Containers.png)
+
+### Deployments
+
+Review deployment records and deployment-related information.
+
+![CloudPilot deployments page](Cloudpilot-Deployment.png)
+
+### Logs
+
+Review application and operational log information.
+
+![CloudPilot logs page](CloudPilot-Logs.png)
+
+### Settings and administration
+
+Manage application settings and available account or administration options.
+
+![CloudPilot settings page](CloudPilot-Settings.png)
+
+### Dark mode
+
+CloudPilot also includes a dark appearance for the application interface.
+
+![CloudPilot dark mode](Darkmode-Cloudpilot.png)
+
 ## Features
 
 ### Infrastructure monitoring
